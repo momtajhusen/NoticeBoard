@@ -1,7 +1,7 @@
 {
   "expo": {
-    "name": "NoticeBoardNew",
-    "slug": "NoticeBoardNew",
+    "name": "NoticeBoard",
+    "slug": "NoticeBoard",
     "version": "1.0.0",
     "orientation": "portrait",
     "icon": "./assets/icon.png",
@@ -20,10 +20,22 @@
         "foregroundImage": "./assets/adaptive-icon.png",
         "backgroundColor": "#ffffff"
       },
-      "edgeToEdgeEnabled": true
+      "edgeToEdgeEnabled": true,
+      "package": "com.mumtaz666raza.NoticeBoard"
     },
     "web": {
       "favicon": "./assets/favicon.png"
+    },
+    "runtimeVersion": {
+      "policy": "appVersion"
+    },
+    "updates": {
+      "url": "https://u.expo.dev/2c9da6b4-dc42-4850-aaf9-87a16936e5c6"
+    },
+    "extra": {
+      "eas": {
+        "projectId": "2c9da6b4-dc42-4850-aaf9-87a16936e5c6"
+      }
     }
   }
 }
