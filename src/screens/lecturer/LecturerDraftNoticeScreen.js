@@ -259,133 +259,188 @@ const LecturerDraftNoticeScreen = ({ navigation }) => {
         return Object.keys(newErrors).length === 0;
     };
 
-    const handleSubmit = async () => {
-        if (!validateForm()) return;
+// Complete handleSubmit function with detailed logging
 
-        const isEmergency = noticeForm.category === 'Emergency';
+const handleSubmit = async () => {
+    if (!validateForm()) return;
 
-        Alert.alert(
-            'Confirm Submission',
-            isEmergency 
-                ? 'This is an Emergency notice. It will be sent directly to students without HOD approval. Continue?'
-                : 'Submit notice for HOD approval?',
-            [
-                { text: 'Cancel', style: 'cancel' },
-                {
-                    text: 'Submit',
-                    style: 'default',
-                    onPress: async () => {
-                        try {
-                            setLoading(true);
+    const isEmergency = noticeForm.category === 'Emergency';
 
-                            const formData = new FormData();
-                            formData.append('title', noticeForm.title.trim());
-                            formData.append('content', noticeForm.content.trim());
-                            
-                            if (noticeForm.category === 'Custom') {
-                                formData.append('category_name', noticeForm.customCategory.trim());
-                            } else if (categoryMap[noticeForm.category]) {
-                                formData.append('category_id', categoryMap[noticeForm.category]);
-                            } else {
-                                formData.append('category_name', noticeForm.category);
-                            }
-                            
-                            const criticalityMap = {
-                                'high': 'high',
-                                'moderate': 'medium',
-                                'low': 'low'
-                            };
-                            formData.append('criticality', criticalityMap[noticeForm.criticality] || noticeForm.criticality);
-                            
-                            const [day, month, year] = noticeForm.expiryDate.split('-');
-                            formData.append('expiry_date', `${year}-${month}-${day}`);
-                            formData.append('language', noticeForm.language);
-                            
-                            noticeForm.semester.forEach((sem, index) => {
-                                formData.append(`target_semesters[${index}]`, parseInt(sem));
-                            });
-                            noticeForm.section.forEach((sec, index) => {
-                                formData.append(`target_sections[${index}]`, sec);
-                            });
+    Alert.alert(
+        'Confirm Submission',
+        isEmergency 
+            ? 'This is an Emergency notice. It will be sent directly to students without HOD approval. Continue?'
+            : 'Submit notice for HOD approval?',
+        [
+            { text: 'Cancel', style: 'cancel' },
+            {
+                text: 'Submit',
+                style: 'default',
+                onPress: async () => {
+                    try {
+                        setLoading(true);
 
-                            if (noticeForm.attachment) {
-                                formData.append('notice_type', noticeForm.attachmentType);
-                                const file = {
-                                    uri: noticeForm.attachment.uri,
-                                    type: noticeForm.attachment.mimeType || noticeForm.attachment.type,
-                                    name: noticeForm.attachment.name || `attachment.${noticeForm.attachmentType}`,
-                                };
-                                formData.append('file', file);
-                            } else {
-                                formData.append('notice_type', 'text');
-                            }
-
-                            formData.append('is_emergency', isEmergency ? '1' : '0');
-
-                            const response = await createNotice(formData);
-
-                            if (response.data.success) {
-                                setNoticeForm({
-                                    title: '',
-                                    content: '',
-                                    category: '',
-                                    customCategory: '',
-                                    criticality: '',
-                                    expiryDate: getDefaultExpiryDate(),
-                                    language: 'english',
-                                    semester: [],
-                                    section: [],
-                                    attachmentType: '',
-                                    attachment: null,
-                                });
-                                
-                                setErrors({});
-                                
-                                Alert.alert(
-                                    'Success',
-                                    isEmergency
-                                        ? 'Emergency notice has been published directly to students!'
-                                        : 'Notice has been sent to HOD for approval. You will be notified once it is reviewed.',
-                                    [{ text: 'OK', onPress: () => navigation.goBack() }]
-                                );
-                            } else {
-                                Alert.alert('Submission Failed', response.data.message || 'Failed to submit notice. Please try again.', [{ text: 'OK' }]);
-                            }
-                        } catch (error) {
-                            let errorTitle = 'Submission Failed';
-                            let errorMessage = 'An unexpected error occurred. Please try again.';
-
-                            if (error.response?.status === 422) {
-                                errorTitle = 'Validation Error';
-                                const errors = error.response?.data?.errors;
-                                if (errors) {
-                                    const errorMessages = Object.values(errors).flat();
-                                    errorMessage = errorMessages.join('\n');
-                                } else {
-                                    errorMessage = error.response?.data?.message || 'Please check your input and try again.';
-                                }
-                            } else if (error.response?.status === 500) {
-                                errorTitle = 'Server Error';
-                                errorMessage = 'The server encountered an error. Please contact support if this persists.';
-                            } else if (error.response?.status === 401 || error.response?.status === 403) {
-                                errorTitle = 'Authorization Error';
-                                errorMessage = 'You do not have permission to perform this action. Please log in again.';
-                            } else if (!error.response) {
-                                errorTitle = 'Network Error';
-                                errorMessage = 'Unable to connect to the server. Please check your internet connection.';
-                            } else {
-                                errorMessage = error.response?.data?.message || error.message || errorMessage;
-                            }
-                            
-                            Alert.alert(errorTitle, errorMessage, [{ text: 'OK' }]);
-                        } finally {
-                            setLoading(false);
+                        const formData = new FormData();
+                        
+                        // Basic fields
+                        formData.append('title', noticeForm.title.trim());
+                        formData.append('content', noticeForm.content.trim());
+                        
+                        console.log('📝 Form Data Being Sent:');
+                        console.log('Title:', noticeForm.title.trim());
+                        console.log('Content:', noticeForm.content.trim());
+                        
+                        // Category handling
+                        if (noticeForm.category === 'Custom') {
+                            formData.append('category_name', noticeForm.customCategory.trim());
+                            console.log('Category: Custom -', noticeForm.customCategory.trim());
+                        } else if (categoryMap[noticeForm.category]) {
+                            formData.append('category_id', categoryMap[noticeForm.category]);
+                            console.log('Category ID:', categoryMap[noticeForm.category]);
+                        } else {
+                            formData.append('category_name', noticeForm.category);
+                            console.log('Category Name:', noticeForm.category);
                         }
+                        
+                        // Criticality
+                        const criticalityMap = {
+                            'high': 'high',
+                            'moderate': 'medium',
+                            'low': 'low'
+                        };
+                        const mappedCriticality = criticalityMap[noticeForm.criticality] || noticeForm.criticality;
+                        formData.append('criticality', mappedCriticality);
+                        console.log('Criticality:', mappedCriticality);
+                        
+                        // Expiry date
+                        const [day, month, year] = noticeForm.expiryDate.split('-');
+                        const formattedDate = `${year}-${month}-${day}`;
+                        formData.append('expiry_date', formattedDate);
+                        console.log('Expiry Date:', formattedDate);
+                        
+                        // Language
+                        formData.append('language', noticeForm.language);
+                        console.log('Language:', noticeForm.language);
+                        
+                        // Target semesters
+                        noticeForm.semester.forEach((sem, index) => {
+                            formData.append(`target_semesters[${index}]`, parseInt(sem));
+                        });
+                        console.log('Target Semesters:', noticeForm.semester);
+                        
+                        // Target sections
+                        noticeForm.section.forEach((sec, index) => {
+                            formData.append(`target_sections[${index}]`, sec);
+                        });
+                        console.log('Target Sections:', noticeForm.section);
+
+                        // Emergency flag
+                        formData.append('is_emergency', isEmergency ? '1' : '0');
+                        console.log('Is Emergency:', isEmergency);
+
+                        // File attachment handling
+                        if (noticeForm.attachment) {
+                            console.log('\n📎 Attachment Details:');
+                            console.log('Attachment Type:', noticeForm.attachmentType);
+                            console.log('File URI:', noticeForm.attachment.uri);
+                            console.log('File Name:', noticeForm.attachment.name);
+                            console.log('File Type/MIME:', noticeForm.attachment.type || noticeForm.attachment.mimeType);
+                            console.log('File Size:', noticeForm.attachment.size);
+
+                            formData.append('notice_type', noticeForm.attachmentType);
+                            
+                            // Create proper file object for FormData
+                            const fileToUpload = {
+                                uri: noticeForm.attachment.uri,
+                                type: noticeForm.attachment.type || noticeForm.attachment.mimeType || 'application/octet-stream',
+                                name: noticeForm.attachment.name || `file_${Date.now()}.${noticeForm.attachmentType}`,
+                            };
+                            
+                            console.log('File Object for Upload:', fileToUpload);
+                            formData.append('file', fileToUpload);
+                        } else {
+                            console.log('\n📄 No attachment - Text only notice');
+                            formData.append('notice_type', 'text');
+                        }
+
+                        console.log('\n🚀 Sending request to server...\n');
+
+                        const response = await createNotice(formData);
+
+                        console.log('✅ Response received:', response.data);
+
+                        if (response.data.success) {
+                            setNoticeForm({
+                                title: '',
+                                content: '',
+                                category: '',
+                                customCategory: '',
+                                criticality: '',
+                                expiryDate: getDefaultExpiryDate(),
+                                language: 'english',
+                                semester: [],
+                                section: [],
+                                attachmentType: '',
+                                attachment: null,
+                            });
+                            
+                            setErrors({});
+                            
+                            Alert.alert(
+                                'Success',
+                                isEmergency
+                                    ? 'Emergency notice has been published directly to students!'
+                                    : 'Notice has been sent to HOD for approval. You will be notified once it is reviewed.',
+                                [{ text: 'OK', onPress: () => navigation.goBack() }]
+                            );
+                        } else {
+                            console.error('❌ Server returned error:', response.data.message);
+                            Alert.alert('Submission Failed', response.data.message || 'Failed to submit notice. Please try again.', [{ text: 'OK' }]);
+                        }
+                    } catch (error) {
+                        console.error('\n❌ ERROR OCCURRED:');
+                        console.error('Error object:', error);
+                        console.error('Error response:', error.response);
+                        console.error('Error message:', error.message);
+                        
+                        let errorTitle = 'Submission Failed';
+                        let errorMessage = 'An unexpected error occurred. Please try again.';
+
+                        if (error.response?.status === 422) {
+                            errorTitle = 'Validation Error';
+                            const errors = error.response?.data?.errors;
+                            console.error('Validation errors:', errors);
+                            
+                            if (errors) {
+                                const errorMessages = Object.values(errors).flat();
+                                errorMessage = errorMessages.join('\n');
+                            } else {
+                                errorMessage = error.response?.data?.message || 'Please check your input and try again.';
+                            }
+                        } else if (error.response?.status === 500) {
+                            errorTitle = 'Server Error';
+                            errorMessage = 'The server encountered an error. Please contact support if this persists.';
+                            console.error('Server error details:', error.response?.data);
+                        } else if (error.response?.status === 401 || error.response?.status === 403) {
+                            errorTitle = 'Authorization Error';
+                            errorMessage = 'You do not have permission to perform this action. Please log in again.';
+                        } else if (!error.response) {
+                            errorTitle = 'Network Error';
+                            errorMessage = 'Unable to connect to the server. Please check your internet connection.';
+                        } else {
+                            errorMessage = error.response?.data?.message || error.message || errorMessage;
+                        }
+                        
+                        console.error('Final error message to user:', errorMessage);
+                        Alert.alert(errorTitle, errorMessage, [{ text: 'OK' }]);
+                    } finally {
+                        setLoading(false);
                     }
-                },
-            ]
-        );
-    };
+                }
+            },
+        ]
+    );
+};
 
     if (categoriesLoading) {
         return (
@@ -740,86 +795,201 @@ const LecturerDraftNoticeScreen = ({ navigation }) => {
             )}
 
             {/* Attachment Type Modal */}
-            <Modal
-                visible={showAttachmentModal}
-                transparent
-                animationType="fade"
-                onRequestClose={() => setShowAttachmentModal(false)}
-            >
-                <View style={styles.modalOverlay}>
+// Complete updated Attachment Modal with proper CSV and TXT handling
+
+<Modal
+    visible={showAttachmentModal}
+    transparent
+    animationType="fade"
+    onRequestClose={() => setShowAttachmentModal(false)}
+>
+    <View style={styles.modalOverlay}>
+        <TouchableOpacity
+            style={styles.modalBackdrop}
+            activeOpacity={1}
+            onPress={() => setShowAttachmentModal(false)}
+        />
+        <View style={[styles.modalContent, { backgroundColor: theme.secondary }]}>
+            <Text style={[styles.modalTitle, { color: theme.text }]}>Select Attachment Type</Text>
+            <ScrollView showsVerticalScrollIndicator={false}>
+                {attachmentTypes.map((type) => (
                     <TouchableOpacity
-                        style={styles.modalBackdrop}
-                        activeOpacity={1}
-                        onPress={() => setShowAttachmentModal(false)}
-                    />
-                    <View style={[styles.modalContent, { backgroundColor: theme.secondary }]}>
-                        <Text style={[styles.modalTitle, { color: theme.text }]}>Select Attachment Type</Text>
-                        <ScrollView showsVerticalScrollIndicator={false}>
-                            {attachmentTypes.map((type) => (
-                                <TouchableOpacity
-                                    key={type.value}
-                                    style={[
-                                        styles.attachmentModalOption,
-                                        { borderBottomColor: theme.border },
-                                        noticeForm.attachmentType === type.value && { backgroundColor: theme.accent + '10' }
-                                    ]}
-                                    onPress={async () => {
-                                        setNoticeForm({ ...noticeForm, attachmentType: type.value, attachment: null });
-                                        setShowAttachmentModal(false);
-                                        
-                                        // Immediately open file picker after selection
-                                        setTimeout(async () => {
-                                            try {
-                                                if (type.value === 'image') {
-                                                    const { status } = await ImagePicker.requestMediaLibraryPermissionsAsync();
-                                                    if (status !== 'granted') {
-                                                        Alert.alert('Permission Required', 'Please grant permission to access photos');
-                                                        return;
-                                                    }
+                        key={type.value}
+                        style={[
+                            styles.attachmentModalOption,
+                            { borderBottomColor: theme.border },
+                            noticeForm.attachmentType === type.value && { backgroundColor: theme.accent + '10' }
+                        ]}
+                        onPress={async () => {
+                            setNoticeForm({ ...noticeForm, attachmentType: type.value, attachment: null });
+                            setShowAttachmentModal(false);
+                            
+                            // Immediately open file picker after selection
+                            setTimeout(async () => {
+                                try {
+                                    if (type.value === 'image') {
+                                        const { status } = await ImagePicker.requestMediaLibraryPermissionsAsync();
+                                        if (status !== 'granted') {
+                                            Alert.alert('Permission Required', 'Please grant permission to access photos');
+                                            return;
+                                        }
 
-                                                    const result = await ImagePicker.launchImageLibraryAsync({
-                                                        mediaTypes: ['images'],
-                                                        allowsEditing: true,
-                                                        quality: 0.8,
-                                                    });
+                                        const result = await ImagePicker.launchImageLibraryAsync({
+                                            mediaTypes: ['images'],
+                                            allowsEditing: true,
+                                            quality: 0.8,
+                                        });
 
-                                                    if (!result.canceled) {
-                                                        setNoticeForm(prev => ({ ...prev, attachment: result.assets[0] }));
-                                                        Alert.alert('Success', 'Image attached successfully');
-                                                    }
-                                                } else {
-                                                    const result = await DocumentPicker.getDocumentAsync({
-                                                        type: type.mimeTypes || '*/*',
-                                                    });
-
-                                                    if (result.type === 'success') {
-                                                        setNoticeForm(prev => ({ ...prev, attachment: result }));
-                                                        Alert.alert('Success', 'File attached successfully');
-                                                    }
+                                        if (!result.canceled && result.assets && result.assets.length > 0) {
+                                            const selectedFile = result.assets[0];
+                                            setNoticeForm(prev => ({ 
+                                                ...prev, 
+                                                attachment: {
+                                                    uri: selectedFile.uri,
+                                                    name: selectedFile.fileName || `image_${Date.now()}.jpg`,
+                                                    type: selectedFile.mimeType || selectedFile.type || 'image/jpeg',
+                                                    size: selectedFile.fileSize || selectedFile.size
                                                 }
-                                            } catch (error) {
-                                                Alert.alert('Error', 'Failed to attach file');
+                                            }));
+                                            Alert.alert('Success', 'Image attached successfully');
+                                        }
+                                    } else {
+                                        // For all other file types
+                                        let mimeTypes = ['*/*'];
+                                        
+                                        // Map proper mime types for each file type
+                                        const mimeTypeMapping = {
+                                            'csv': [
+                                                'text/csv',
+                                                'text/comma-separated-values',
+                                                'application/csv',
+                                                'application/vnd.ms-excel',
+                                                'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+                                                'text/plain'
+                                            ],
+                                            'text': [
+                                                'text/plain',
+                                                'text/*'
+                                            ],
+                                            'video': ['video/*'],
+                                            'audio': ['audio/*'],
+                                            'pdf': ['application/pdf']
+                                        };
+
+                                        mimeTypes = mimeTypeMapping[type.value] || type.mimeTypes || ['*/*'];
+
+                                        console.log(`📋 Picking ${type.label} with mime types:`, mimeTypes);
+
+                                        const result = await DocumentPicker.getDocumentAsync({
+                                            type: mimeTypes,
+                                            copyToCacheDirectory: true,
+                                            multiple: false
+                                        });
+
+                                        console.log('📄 Document Picker Result:', JSON.stringify(result, null, 2));
+
+                                        // Handle both old and new API responses
+                                        if (result.canceled === false || result.type === 'success') {
+                                            const selectedFile = result.assets ? result.assets[0] : result;
+                                            
+                                            const fileName = selectedFile.name;
+                                            const fileExtension = fileName.split('.').pop().toLowerCase();
+                                            
+                                            console.log('✅ Selected file details:', {
+                                                name: fileName,
+                                                extension: fileExtension,
+                                                mimeType: selectedFile.mimeType || selectedFile.type,
+                                                size: selectedFile.size,
+                                                uri: selectedFile.uri
+                                            });
+
+                                            // Validate file extension for CSV and Text
+                                            if (type.value === 'csv' && fileExtension !== 'csv') {
+                                                Alert.alert(
+                                                    'Invalid File', 
+                                                    'Please select a valid CSV file (.csv extension)',
+                                                    [{ text: 'OK' }]
+                                                );
+                                                console.error('❌ Invalid CSV file extension:', fileExtension);
+                                                return;
                                             }
-                                        }, 300);
-                                    }}
-                                >
-                                    <View style={styles.attachmentModalOptionContent}>
-                                        <View style={[styles.attachmentIconContainer, { backgroundColor: theme.accent + '15' }]}>
-                                            <Ionicons name={type.icon} size={rf(2)} color={theme.accent} />
-                                        </View>
-                                        <Text style={[styles.attachmentModalText, { color: theme.text }]}>
-                                            {type.label}
-                                        </Text>
-                                    </View>
-                                    {noticeForm.attachmentType === type.value && (
-                                        <Ionicons name="checkmark" size={rf(2)} color={theme.accent} />
-                                    )}
-                                </TouchableOpacity>
-                            ))}
-                        </ScrollView>
-                    </View>
-                </View>
-            </Modal>
+
+                                            if (type.value === 'text' && fileExtension !== 'txt') {
+                                                Alert.alert(
+                                                    'Invalid File', 
+                                                    'Please select a valid text file (.txt extension)',
+                                                    [{ text: 'OK' }]
+                                                );
+                                                console.error('❌ Invalid TXT file extension:', fileExtension);
+                                                return;
+                                            }
+
+                                            // Determine proper MIME type
+                                            let fileMimeType = selectedFile.mimeType || selectedFile.type;
+                                            
+                                            // If MIME type is missing or generic, determine from extension
+                                            if (!fileMimeType || fileMimeType === 'application/octet-stream') {
+                                                const extensionMimeMap = {
+                                                    'csv': 'text/csv',
+                                                    'txt': 'text/plain',
+                                                    'pdf': 'application/pdf',
+                                                    'mp4': 'video/mp4',
+                                                    'mov': 'video/quicktime',
+                                                    'avi': 'video/x-msvideo',
+                                                    'mp3': 'audio/mpeg',
+                                                    'wav': 'audio/wav',
+                                                    'm4a': 'audio/mp4',
+                                                    'jpg': 'image/jpeg',
+                                                    'jpeg': 'image/jpeg',
+                                                    'png': 'image/png'
+                                                };
+                                                fileMimeType = extensionMimeMap[fileExtension] || 'application/octet-stream';
+                                                console.log('🔄 Mapped MIME type from extension:', fileMimeType);
+                                            }
+                                            
+                                            const attachmentData = {
+                                                uri: selectedFile.uri,
+                                                name: fileName,
+                                                type: fileMimeType,
+                                                size: selectedFile.size
+                                            };
+
+                                            console.log('💾 Final attachment data:', attachmentData);
+                                            
+                                            setNoticeForm(prev => ({ 
+                                                ...prev, 
+                                                attachment: attachmentData
+                                            }));
+                                            
+                                            Alert.alert('Success', `${type.label} attached successfully`);
+                                        } else {
+                                            console.log('❌ File selection cancelled');
+                                        }
+                                    }
+                                } catch (error) {
+                                    console.error('💥 File picker error:', error);
+                                    Alert.alert('Error', `Failed to attach file: ${error.message}`);
+                                }
+                            }, 300);
+                        }}
+                    >
+                        <View style={styles.attachmentModalOptionContent}>
+                            <View style={[styles.attachmentIconContainer, { backgroundColor: theme.accent + '15' }]}>
+                                <Ionicons name={type.icon} size={rf(2)} color={theme.accent} />
+                            </View>
+                            <Text style={[styles.attachmentModalText, { color: theme.text }]}>
+                                {type.label}
+                            </Text>
+                        </View>
+                        {noticeForm.attachmentType === type.value && (
+                            <Ionicons name="checkmark" size={rf(2)} color={theme.accent} />
+                        )}
+                    </TouchableOpacity>
+                ))}
+            </ScrollView>
+        </View>
+    </View>
+</Modal>
 
             {/* Category Modal */}
             <Modal

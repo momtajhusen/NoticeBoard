@@ -1,9 +1,10 @@
 import React, { useState, useEffect } from 'react';
-import { View, Text, StyleSheet, ScrollView, TouchableOpacity, Switch, TextInput, Modal, Alert, ActivityIndicator } from 'react-native';
+import { View, Text, StyleSheet, ScrollView, TouchableOpacity, Image, TextInput, Modal, Alert, ActivityIndicator } from 'react-native';
 import { useTheme } from '../../themes/ThemeContext';
 import { rw, rh, rf } from '../../constants/responsive';
 import { Ionicons } from '@expo/vector-icons';
-import { getProfile, updateLanguage, getHodStats, logout } from '../../services';
+import * as ImagePicker from 'expo-image-picker';
+import { getProfile, updateLanguage, getHodStats, logout, updateProfile, deleteProfilePicture, getImageUrl } from '../../services';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 
 const HodProfileScreen = ({ navigation }) => {
@@ -13,6 +14,7 @@ const HodProfileScreen = ({ navigation }) => {
     const [showEditModal, setShowEditModal] = useState(false);
     const [showPasswordModal, setShowPasswordModal] = useState(false);
     const [loading, setLoading] = useState(true);
+    const [uploadingImage, setUploadingImage] = useState(false);
     
     // Import themes for toggle
     const themes = { Dark: require('../../themes').Dark, Light: require('../../themes').Light };
@@ -25,6 +27,7 @@ const HodProfileScreen = ({ navigation }) => {
         employeeId: '',
         phone: '',
         joinDate: '',
+        profileImage: null,
         preferredLanguage: 'english',
     });
     
@@ -32,6 +35,7 @@ const HodProfileScreen = ({ navigation }) => {
     const [fullName, setFullName] = useState('');
     const [email, setEmail] = useState('');
     const [phone, setPhone] = useState('');
+    const [profileImage, setProfileImage] = useState(null);
     
     // Password change state
     const [currentPassword, setCurrentPassword] = useState('');
@@ -46,13 +50,9 @@ const HodProfileScreen = ({ navigation }) => {
         { icon: 'time', label: 'Pending', value: '0', color: '#FFB800' },
     ]);
 
-
     useEffect(() => {
-        fetchProfile();
         fetchAllData();
-
     }, []);
-
 
     const fetchAllData = async () => {
         try {
@@ -81,18 +81,143 @@ const HodProfileScreen = ({ navigation }) => {
                     employeeId: userData.employee_id || 'N/A',
                     phone: userData.phone_number || '',
                     joinDate: userData.join_date || userData.created_at ? new Date(userData.created_at).toLocaleDateString('en-US', { month: 'long', year: 'numeric' }) : '',
+                    profileImage: getImageUrl(userData.profile_picture),
                     preferredLanguage: userData.preferred_language || 'english',
                 };
                 setProfileInfo(profile);
                 setFullName(profile.name);
                 setEmail(profile.email);
                 setPhone(profile.phone);
+                setProfileImage(profile.profileImage);
                 console.log('Profile loaded');
             }
         } catch (error) {
             console.error('Error fetching profile:', error);
             Alert.alert('Error', 'Failed to load profile data');
         }
+    };
+
+    const fetchStats = async () => {
+        try {
+            console.log('Fetching HOD stats...');
+            const response = await getHodStats();
+            
+            if (response.data.success) {
+                const statsData = response.data.data;
+                setStatistics([
+                    { icon: 'checkmark-circle', label: 'Approved', value: statsData.approved_today?.toString() || '0', color: '#00C853' },
+                    { icon: 'close-circle', label: 'Rejected', value: statsData.rejected_today?.toString() || '0', color: '#FF4444' },
+                    { icon: 'notifications', label: 'Published', value: statsData.total_active_notices?.toString() || '0', color: '#2196F3' },
+                    { icon: 'time', label: 'Pending', value: statsData.pending_approvals?.toString() || '0', color: '#FFB800' },
+                ]);
+                console.log('Stats loaded:', statsData);
+            }
+        } catch (error) {
+            console.error('Error fetching stats:', error);
+        }
+    };
+
+    // ====== IMAGE UPLOAD FUNCTIONS ======
+    
+    const requestPermissions = async () => {
+        const { status: cameraStatus } = await ImagePicker.requestCameraPermissionsAsync();
+        const { status: galleryStatus } = await ImagePicker.requestMediaLibraryPermissionsAsync();
+        
+        if (cameraStatus !== 'granted' || galleryStatus !== 'granted') {
+            Alert.alert(
+                'Permissions Required',
+                'Please grant camera and gallery permissions to upload profile picture'
+            );
+            return false;
+        }
+        return true;
+    };
+
+    const pickImageFromGallery = async () => {
+        try {
+            const hasPermission = await requestPermissions();
+            if (!hasPermission) return;
+
+            const result = await ImagePicker.launchImageLibraryAsync({
+                mediaTypes: ImagePicker.MediaTypeOptions.Images,
+                allowsEditing: true,
+                aspect: [1, 1],
+                quality: 0.8,
+            });
+
+            if (!result.canceled && result.assets[0]) {
+                setProfileImage(result.assets[0].uri);
+            }
+        } catch (error) {
+            console.error('Error picking image:', error);
+            Alert.alert('Error', 'Failed to pick image');
+        }
+    };
+
+    const takePhoto = async () => {
+        try {
+            const hasPermission = await requestPermissions();
+            if (!hasPermission) return;
+
+            const result = await ImagePicker.launchCameraAsync({
+                allowsEditing: true,
+                aspect: [1, 1],
+                quality: 0.8,
+            });
+
+            if (!result.canceled && result.assets[0]) {
+                setProfileImage(result.assets[0].uri);
+            }
+        } catch (error) {
+            console.error('Error taking photo:', error);
+            Alert.alert('Error', 'Failed to take photo');
+        }
+    };
+
+    const showImagePickerOptions = () => {
+        Alert.alert(
+            'Change Profile Picture',
+            'Choose an option',
+            [
+                { text: 'Take Photo', onPress: takePhoto },
+                { text: 'Choose from Gallery', onPress: pickImageFromGallery },
+                { 
+                    text: 'Remove Photo', 
+                    onPress: handleRemoveProfilePicture,
+                    style: 'destructive'
+                },
+                { text: 'Cancel', style: 'cancel' }
+            ]
+        );
+    };
+
+    const handleRemoveProfilePicture = async () => {
+        Alert.alert(
+            'Remove Profile Picture',
+            'Are you sure you want to remove your profile picture?',
+            [
+                { text: 'Cancel', style: 'cancel' },
+                {
+                    text: 'Remove',
+                    style: 'destructive',
+                    onPress: async () => {
+                        try {
+                            setUploadingImage(true);
+                            await deleteProfilePicture();
+                            setProfileInfo({ ...profileInfo, profileImage: null });
+                            setProfileImage(null);
+                            Alert.alert('Success', 'Profile picture removed successfully');
+                            await fetchProfile();
+                        } catch (error) {
+                            console.error('Error removing profile picture:', error);
+                            Alert.alert('Error', 'Failed to remove profile picture');
+                        } finally {
+                            setUploadingImage(false);
+                        }
+                    }
+                }
+            ]
+        );
     };
 
     const menuItems = [
@@ -103,13 +228,6 @@ const HodProfileScreen = ({ navigation }) => {
                 { icon: 'lock-closed-outline', label: 'Change Password', action: () => setShowPasswordModal(true) },
             ]
         },
-        {
-            section: 'Preferences',
-            items: [
-                { icon: 'notifications-outline', label: 'Notification Settings', toggle: true, value: pushNotifications, setValue: setPushNotifications },
-                { icon: 'mail-outline', label: 'Email Notifications', toggle: true, value: emailNotifications, setValue: setEmailNotifications },
-            ]
-        }
     ];
 
     const handleThemeToggle = async (selectedTheme) => {
@@ -133,32 +251,32 @@ const HodProfileScreen = ({ navigation }) => {
 
     const handleSaveProfile = async () => {
         try {
-            setProfileInfo({ ...profileInfo, name: fullName, email, phone });
-            setShowEditModal(false);
-            Alert.alert('Success', 'Profile updated successfully!');
-        } catch (error) {
-            console.error('Error saving profile:', error);
-            Alert.alert('Error', 'Failed to update profile');
-        }
-    };
+            setLoading(true);
 
-        const fetchStats = async () => {
-        try {
-            console.log('Fetching HOD stats...');
-            const response = await getHodStats();
+            const profileData = {
+                fullName: fullName,
+                email: email,
+                phoneNumber: phone,
+            };
+
+            // Only add profile image if it's a new image (starts with file://)
+            if (profileImage && profileImage.startsWith('file://')) {
+                profileData.profileImage = profileImage;
+            }
+
+            const response = await updateProfile(profileData);
             
             if (response.data.success) {
-                const statsData = response.data.data;
-                setStatistics([
-                    { icon: 'checkmark-circle', label: 'Approved', value: statsData.approved_today?.toString() || '0', color: '#00C853' },
-                    { icon: 'close-circle', label: 'Rejected', value: statsData.rejected_today?.toString() || '0', color: '#FF4444' },
-                    { icon: 'notifications', label: 'Published', value: statsData.total_active_notices?.toString() || '0', color: '#2196F3' },
-                    { icon: 'time', label: 'Pending', value: statsData.pending_approvals?.toString() || '0', color: '#FFB800' },
-                ]);
-                console.log('Stats loaded:', statsData);
+                setProfileInfo({ ...profileInfo, name: fullName, email, phone, profileImage });
+                setShowEditModal(false);
+                Alert.alert('Success', 'Profile updated successfully!');
+                await fetchProfile();
             }
         } catch (error) {
-            console.error('Error fetching stats:', error);
+            console.error('Error saving profile:', error);
+            Alert.alert('Error', error.response?.data?.message || 'Failed to update profile');
+        } finally {
+            setLoading(false);
         }
     };
 
@@ -188,40 +306,31 @@ const HodProfileScreen = ({ navigation }) => {
         }
     };
 
-// Replace the handleLogout function with this:
-const handleLogout = () => {
-    Alert.alert(
-        'Logout',
-        'Are you sure you want to logout?',
-        [
-            { text: 'Cancel', style: 'cancel' },
-            { 
-                text: 'Logout', 
-                onPress: async () => {
-                    try {
-                        // Call logout API
-                        await logout();
-                        
-                        // Clear all AsyncStorage data
-                        await AsyncStorage.clear();
-                        
-                        console.log('Logged out successfully - all data cleared');
-                        
-                        // Navigate to user selection
-                        navigation.replace("UserTypeSelection");
-                    } catch (error) {
-                        console.error('Logout error:', error);
-                        
-                        // Even if API fails, clear local data
-                        await AsyncStorage.clear();
-                        navigation.replace("UserTypeSelection");
-                    }
-                }, 
-                style: 'destructive' 
-            },
-        ],
-    );
-};
+    const handleLogout = () => {
+        Alert.alert(
+            'Logout',
+            'Are you sure you want to logout?',
+            [
+                { text: 'Cancel', style: 'cancel' },
+                { 
+                    text: 'Logout', 
+                    onPress: async () => {
+                        try {
+                            await logout();
+                            await AsyncStorage.clear();
+                            console.log('Logged out successfully - all data cleared');
+                            navigation.replace("UserTypeSelection");
+                        } catch (error) {
+                            console.error('Logout error:', error);
+                            await AsyncStorage.clear();
+                            navigation.replace("UserTypeSelection");
+                        }
+                    }, 
+                    style: 'destructive' 
+                },
+            ],
+        );
+    };
 
     if (loading) {
         return (
@@ -237,7 +346,6 @@ const handleLogout = () => {
             <ScrollView showsVerticalScrollIndicator={false}>
                 {/* Header with Theme Toggle */}
                 <View style={[styles.header, { backgroundColor: theme.primary }]}>
-                    {/* Theme Toggle Icons in Top Right */}
                     <View style={styles.themeToggleContainer}>
                         <TouchableOpacity 
                             style={[
@@ -251,11 +359,7 @@ const handleLogout = () => {
                             ]}
                             onPress={() => handleThemeToggle(themes.Dark)}
                         >
-                            <Ionicons 
-                                name="moon" 
-                                size={rf(2)} 
-                                color={theme.text} 
-                            />
+                            <Ionicons name="moon" size={rf(2)} color={theme.text} />
                         </TouchableOpacity>
                         
                         <TouchableOpacity 
@@ -270,29 +374,41 @@ const handleLogout = () => {
                             ]}
                             onPress={() => handleThemeToggle(themes.Light)}
                         >
-                            <Ionicons 
-                                name="sunny" 
-                                size={rf(2)} 
-                                color={theme.text} 
-                            />
+                            <Ionicons name="sunny" size={rf(2)} color={theme.text} />
                         </TouchableOpacity>
                     </View>
 
                     <View style={styles.headerContent}>
-                        {/* Profile Image */}
+                        {/* Profile Image with Camera Icon */}
                         <View style={styles.profileImageContainer}>
-                            <View style={[styles.profileImagePlaceholder, { backgroundColor: theme.secondary }]}>
-                                <Text style={[styles.profileInitials, { color: theme.accent }]}>
-                                    {profileInfo.name.split(' ').map(n => n[0]).join('').substring(0, 2).toUpperCase()}
-                                </Text>
-                            </View>
+                            {profileInfo.profileImage ? (
+                                <Image 
+                                    source={{ uri: profileInfo.profileImage }} 
+                                    style={styles.profileImage}
+                                />
+                            ) : (
+                                <View style={[styles.profileImagePlaceholder, { backgroundColor: theme.secondary }]}>
+                                    <Text style={[styles.profileInitials, { color: theme.accent }]}>
+                                        {profileInfo.name.split(' ').map(n => n[0]).join('').substring(0, 2).toUpperCase()}
+                                    </Text>
+                                </View>
+                            )}
+                            <TouchableOpacity 
+                                style={[styles.editImageButton, { backgroundColor: theme.accent }]}
+                                onPress={showImagePickerOptions}
+                                disabled={uploadingImage}
+                            >
+                                {uploadingImage ? (
+                                    <ActivityIndicator size="small" color="#FFFFFF" />
+                                ) : (
+                                    <Ionicons name="camera" size={rf(1.8)} color="#FFFFFF" />
+                                )}
+                            </TouchableOpacity>
                         </View>
 
-                        {/* Name and Details */}
                         <Text style={[styles.profileName, { color: theme.text }]}>{profileInfo.name}</Text>
                         <Text style={[styles.profileRole, { color: theme.subtext }]}>Head of Department</Text>
                         
-                        {/* Department Badge */}
                         <View style={[styles.departmentBadge, { backgroundColor: theme.secondary }]}>
                             <Ionicons name="school-outline" size={rf(1.6)} color={theme.accent} />
                             <Text style={[styles.departmentText, { color: theme.text }]}>
@@ -331,43 +447,9 @@ const handleLogout = () => {
                     </View>
                     <View style={styles.infoContainer}>
                         <InfoRow icon="mail-outline" label="Email" value={profileInfo.email} theme={theme} />
-                        {/* <InfoRow icon="call-outline" label="Phone" value={profileInfo.phone || 'Not provided'} theme={theme} /> */}
                         <InfoRow icon="calendar-outline" label="Joined" value={profileInfo.joinDate || 'N/A'} theme={theme} isLast />
                     </View>
                 </View>
-
-                {/* Language Preference */}
-                {/* <View style={[styles.section, { backgroundColor: theme.secondary }]}>
-                    <Text style={[styles.sectionTitle, { color: theme.text }]}>Language Preference</Text>
-                    <View style={styles.languageContainer}>
-                        <View style={styles.languageHeader}>
-                            <Ionicons name="language-outline" size={rf(1.8)} color={theme.accent} />
-                            <Text style={[styles.languageLabel, { color: theme.text }]}>Preferred Language</Text>
-                        </View>
-                        <View style={styles.languageOptions}>
-                            {['english', 'hindi', 'kannada'].map((lang) => (
-                                <TouchableOpacity
-                                    key={lang}
-                                    style={[
-                                        styles.languageButton,
-                                        { 
-                                            backgroundColor: profileInfo.preferredLanguage === lang ? theme.accent : theme.card,
-                                            borderColor: theme.border 
-                                        }
-                                    ]}
-                                    onPress={() => handleLanguageChange(lang)}
-                                >
-                                    <Text style={[
-                                        styles.languageButtonText,
-                                        { color: profileInfo.preferredLanguage === lang ? '#FFFFFF' : theme.text }
-                                    ]}>
-                                        {lang.charAt(0).toUpperCase() + lang.slice(1)}
-                                    </Text>
-                                </TouchableOpacity>
-                            ))}
-                        </View>
-                    </View>
-                </View> */}
 
                 {/* Menu Sections */}
                 {menuItems.map((section, sectionIndex) => (
@@ -379,7 +461,6 @@ const handleLogout = () => {
                                     <TouchableOpacity
                                         style={styles.menuItem}
                                         onPress={item.action}
-                                        disabled={item.toggle}
                                     >
                                         <View style={styles.menuItemLeft}>
                                             <Ionicons name={item.icon} size={rf(1.8)} color={theme.accent} />
@@ -387,16 +468,7 @@ const handleLogout = () => {
                                                 {item.label}
                                             </Text>
                                         </View>
-                                        {/* {item.toggle ? (
-                                            <Switch
-                                                value={item.value}
-                                                onValueChange={item.setValue}
-                                                trackColor={{ false: theme.border, true: theme.accent }}
-                                                thumbColor="#FFFFFF"
-                                            />
-                                        ) : (
-                                            <Ionicons name="chevron-forward" size={rf(1.8)} color={theme.subtext} />
-                                        )} */}
+                                        <Ionicons name="chevron-forward" size={rf(1.8)} color={theme.subtext} />
                                     </TouchableOpacity>
                                     {itemIndex < section.items.length - 1 && (
                                         <View style={[styles.divider, { backgroundColor: theme.border }]} />
@@ -438,6 +510,43 @@ const handleLogout = () => {
                         </View>
 
                         <ScrollView style={styles.modalBody} showsVerticalScrollIndicator={false}>
+                            {/* Profile Image Picker */}
+                            <View style={styles.profileImageSection}>
+                                <Text style={[styles.inputLabel, { color: theme.text }]}>Profile Picture</Text>
+                                <View style={styles.profileImagePickerContainer}>
+                                    <View style={styles.imageWrapper}>
+                                        {profileImage ? (
+                                            <Image 
+                                                source={{ uri: profileImage }} 
+                                                style={styles.profileImagePreview}
+                                            />
+                                        ) : (
+                                            <View style={[styles.profileImagePlaceholder, { backgroundColor: theme.secondary }]}>
+                                                <Text style={[styles.profileInitials, { color: theme.accent }]}>
+                                                    {fullName.split(' ').map(n => n[0]).join('').substring(0, 2).toUpperCase()}
+                                                </Text>
+                                            </View>
+                                        )}
+                                        
+                                        <TouchableOpacity 
+                                            style={[styles.cameraIconButton, { backgroundColor: theme.accent }]}
+                                            onPress={showImagePickerOptions}
+                                            disabled={uploadingImage}
+                                        >
+                                            {uploadingImage ? (
+                                                <ActivityIndicator size="small" color="#FFFFFF" />
+                                            ) : (
+                                                <Ionicons name="camera" size={rf(2)} color="#FFFFFF" />
+                                            )}
+                                        </TouchableOpacity>
+                                    </View>
+                                    
+                                    <Text style={[styles.uploadHint, { color: theme.subtext }]}>
+                                        Tap camera icon to change photo
+                                    </Text>
+                                </View>
+                            </View>
+
                             <InputField
                                 label="Full Name"
                                 value={fullName}
@@ -465,8 +574,13 @@ const handleLogout = () => {
                             <TouchableOpacity 
                                 style={[styles.saveButton, { backgroundColor: theme.accent }]}
                                 onPress={handleSaveProfile}
+                                disabled={loading}
                             >
-                                <Text style={styles.saveButtonText}>Save Changes</Text>
+                                {loading ? (
+                                    <ActivityIndicator size="small" color="#FFFFFF" />
+                                ) : (
+                                    <Text style={styles.saveButtonText}>Save Changes</Text>
+                                )}
                             </TouchableOpacity>
                         </ScrollView>
                     </View>
@@ -523,7 +637,7 @@ const handleLogout = () => {
     );
 };
 
-// Info Row Component
+// Components
 const InfoRow = ({ icon, label, value, theme, isLast = false }) => (
     <View style={[styles.infoRow, !isLast && { borderBottomWidth: 1, borderBottomColor: theme.border }]}>
         <View style={styles.infoLeft}>
@@ -534,7 +648,6 @@ const InfoRow = ({ icon, label, value, theme, isLast = false }) => (
     </View>
 );
 
-// Input Field Component
 const InputField = ({ label, value, onChangeText, icon, keyboardType = 'default', theme }) => (
     <View style={styles.inputContainer}>
         <Text style={[styles.inputLabel, { color: theme.text }]}>{label}</Text>
@@ -551,7 +664,6 @@ const InputField = ({ label, value, onChangeText, icon, keyboardType = 'default'
     </View>
 );
 
-// Password Input Field Component
 const PasswordInputField = ({ label, value, onChangeText, theme }) => {
     const [showPassword, setShowPassword] = useState(false);
     
@@ -580,7 +692,9 @@ const PasswordInputField = ({ label, value, onChangeText, theme }) => {
 };
 
 const styles = StyleSheet.create({
-    container: { flex: 1 },
+    container: {
+        flex: 1,
+    },
     centerContent: {
         justifyContent: 'center',
         alignItems: 'center',
@@ -590,6 +704,8 @@ const styles = StyleSheet.create({
         fontSize: rf(1.6),
         fontWeight: '500',
     },
+    
+    // Header Styles
     header: {
         paddingTop: rh(5),
         paddingBottom: rh(3),
@@ -610,10 +726,21 @@ const styles = StyleSheet.create({
         justifyContent: 'center',
         alignItems: 'center',
     },
-    headerContent: { alignItems: 'center' },
+    headerContent: {
+        alignItems: 'center',
+    },
+    
+    // Profile Image Styles
     profileImageContainer: {
         position: 'relative',
         marginBottom: rh(1.5),
+    },
+    profileImage: {
+        width: rw(24),
+        height: rw(24),
+        borderRadius: rw(12),
+        borderWidth: 3,
+        borderColor: '#FFFFFF',
     },
     profileImagePlaceholder: {
         width: rw(24),
@@ -628,6 +755,25 @@ const styles = StyleSheet.create({
         fontSize: rf(3.5),
         fontWeight: '700',
     },
+    editImageButton: {
+        position: 'absolute',
+        bottom: 0,
+        right: 0,
+        width: rw(10),
+        height: rw(10),
+        borderRadius: rw(5),
+        justifyContent: 'center',
+        alignItems: 'center',
+        borderWidth: 3,
+        borderColor: '#FFFFFF',
+        shadowColor: '#000',
+        shadowOffset: { width: 0, height: 2 },
+        shadowOpacity: 0.25,
+        shadowRadius: 3.84,
+        elevation: 5,
+    },
+    
+    // Profile Info Styles
     profileName: {
         fontSize: rf(2.2),
         fontWeight: '700',
@@ -649,6 +795,8 @@ const styles = StyleSheet.create({
         fontWeight: '600',
         marginLeft: rw(1.5),
     },
+    
+    // Statistics Styles
     statsContainer: {
         flexDirection: 'row',
         paddingHorizontal: rw(4),
@@ -678,22 +826,24 @@ const styles = StyleSheet.create({
     statValue: {
         fontSize: rf(2),
         fontWeight: '700',
-        marginBottom: rh(0.2),
+        marginBottom: rh(0.3),
     },
     statLabel: {
         fontSize: rf(1.1),
-        textAlign: 'center',
+        fontWeight: '500',
     },
+    
+    // Section Styles
     section: {
         marginHorizontal: rw(4),
-        marginBottom: rh(1.8),
-        padding: rw(3.5),
+        marginBottom: rh(2),
         borderRadius: rw(2.5),
+        padding: rw(4),
         shadowColor: '#000',
-        shadowOffset: { width: 0, height: 1 },
+        shadowOffset: { width: 0, height: 2 },
         shadowOpacity: 0.1,
-        shadowRadius: 3,
-        elevation: 2,
+        shadowRadius: 4,
+        elevation: 3,
     },
     sectionHeader: {
         flexDirection: 'row',
@@ -704,14 +854,21 @@ const styles = StyleSheet.create({
     sectionTitle: {
         fontSize: rf(1.7),
         fontWeight: '700',
+        marginBottom: rh(1.5),
     },
-    editButton: { padding: rw(1.5) },
-    infoContainer: { gap: rh(0.3) },
+    editButton: {
+        padding: rw(1.5),
+    },
+    
+    // Info Row Styles
+    infoContainer: {
+        gap: rh(0),
+    },
     infoRow: {
         flexDirection: 'row',
         justifyContent: 'space-between',
         alignItems: 'center',
-        paddingVertical: rh(1.3),
+        paddingVertical: rh(1.5),
     },
     infoLeft: {
         flexDirection: 'row',
@@ -719,92 +876,118 @@ const styles = StyleSheet.create({
         flex: 1,
     },
     infoLabel: {
-        fontSize: rf(1.3),
+        fontSize: rf(1.4),
         marginLeft: rw(2),
+        fontWeight: '500',
     },
     infoValue: {
-        fontSize: rf(1.3),
+        fontSize: rf(1.4),
         fontWeight: '600',
         flex: 1,
         textAlign: 'right',
-        marginLeft: rw(2),
     },
-    languageContainer: {
-        paddingVertical: rh(1),
+    
+    // Menu Styles
+    menuContainer: {
+        gap: 0,
     },
-    languageHeader: {
+    menuItem: {
+        flexDirection: 'row',
+        justifyContent: 'space-between',
+        alignItems: 'center',
+        paddingVertical: rh(1.5),
+    },
+    menuItemLeft: {
         flexDirection: 'row',
         alignItems: 'center',
-        marginBottom: rh(1.5),
+        flex: 1,
     },
-    languageLabel: {
-        fontSize: rf(1.4),
-        fontWeight: '600',
-        marginLeft: rw(2),
+    menuItemText: {
+        fontSize: rf(1.5),
+        fontWeight: '500',
+        marginLeft: rw(2.5),
+    },
+    divider: {
+        height: 1,
+        marginVertical: 0,
+    },
+    
+    // Switch Styles
+    switchRow: {
+        flexDirection: 'row',
+        justifyContent: 'space-between',
+        alignItems: 'center',
+        paddingVertical: rh(1.5),
+    },
+    
+    // Language Picker Styles
+    languagePicker: {
+        flexDirection: 'row',
+        justifyContent: 'space-between',
+        alignItems: 'center',
+        paddingVertical: rh(1.5),
     },
     languageOptions: {
         flexDirection: 'row',
         gap: rw(2),
     },
     languageButton: {
-        flex: 1,
-        paddingVertical: rh(1.2),
-        borderRadius: rw(2),
-        alignItems: 'center',
-        borderWidth: 1,
+        paddingHorizontal: rw(3),
+        paddingVertical: rh(0.6),
+        borderRadius: rw(3),
+        borderWidth: 1.5,
     },
     languageButtonText: {
         fontSize: rf(1.3),
         fontWeight: '600',
     },
-    menuContainer: { gap: rh(0.3) },
-    menuItem: {
-        flexDirection: 'row',
-        justifyContent: 'space-between',
-        alignItems: 'center',
-        paddingVertical: rh(1.3),
-    },
-    menuItemLeft: { flexDirection: 'row', alignItems: 'center', flex: 1 },
-    menuItemText: { fontSize: rf(1.4), fontWeight: '600', marginLeft: rw(2) },
-    divider: { height: 1 },
+    
+    // Logout Styles
     logoutContainer: {
-        paddingHorizontal: rw(4),
+        marginHorizontal: rw(4),
         marginBottom: rh(2),
     },
     logoutButton: {
         flexDirection: 'row',
         alignItems: 'center',
         justifyContent: 'center',
-        paddingVertical: rh(1.6),
+        padding: rh(1.8),
         borderRadius: rw(2.5),
         gap: rw(2),
         shadowColor: '#000',
-        shadowOffset: { width: 0, height: 1 },
+        shadowOffset: { width: 0, height: 2 },
         shadowOpacity: 0.1,
-        shadowRadius: 3,
-        elevation: 2,
+        shadowRadius: 4,
+        elevation: 3,
     },
     logoutButtonText: {
-        fontSize: rf(1.5),
+        fontSize: rf(1.6),
         fontWeight: '700',
         color: '#FF4444',
     },
+    
+    // Modal Styles
     modalContainer: {
         flex: 1,
-        backgroundColor: 'rgba(0, 0, 0, 0.5)',
         justifyContent: 'flex-end',
+        backgroundColor: 'rgba(0, 0, 0, 0.5)',
     },
     modalContent: {
-        height: '80%',
         borderTopLeftRadius: rw(5),
         borderTopRightRadius: rw(5),
+        maxHeight: '90%',
+        shadowColor: '#000',
+        shadowOffset: { width: 0, height: -2 },
+        shadowOpacity: 0.25,
+        shadowRadius: 3.84,
+        elevation: 5,
     },
     modalHeader: {
         flexDirection: 'row',
         justifyContent: 'space-between',
         alignItems: 'center',
-        paddingHorizontal: rw(4),
-        paddingVertical: rh(1.8),
+        paddingHorizontal: rw(5),
+        paddingVertical: rh(2),
         borderBottomWidth: 1,
     },
     modalTitle: {
@@ -812,38 +995,94 @@ const styles = StyleSheet.create({
         fontWeight: '700',
     },
     modalBody: {
-        flex: 1,
-        paddingHorizontal: rw(4),
-        paddingTop: rh(2),
+        paddingHorizontal: rw(5),
+        paddingVertical: rh(2.5),
     },
-    inputContainer: { marginBottom: rh(2) },
+    
+    // Profile Image Section in Modal
+    profileImageSection: {
+        marginBottom: rh(2.5),
+    },
+    profileImagePickerContainer: {
+        alignItems: 'center',
+        marginTop: rh(1.5),
+    },
+    imageWrapper: {
+        position: 'relative',
+        marginBottom: rh(1),
+    },
+    profileImagePreview: {
+        width: rw(28),
+        height: rw(28),
+        borderRadius: rw(14),
+        borderWidth: 3,
+        borderColor: '#E0E0E0',
+    },
+    cameraIconButton: {
+        position: 'absolute',
+        bottom: 0,
+        right: 0,
+        width: rw(11),
+        height: rw(11),
+        borderRadius: rw(5.5),
+        justifyContent: 'center',
+        alignItems: 'center',
+        borderWidth: 3,
+        borderColor: '#FFFFFF',
+        shadowColor: '#000',
+        shadowOffset: { width: 0, height: 2 },
+        shadowOpacity: 0.25,
+        shadowRadius: 3.84,
+        elevation: 5,
+    },
+    uploadHint: {
+        fontSize: rf(1.3),
+        fontStyle: 'italic',
+        textAlign: 'center',
+    },
+    
+    // Input Field Styles
+    inputContainer: {
+        marginBottom: rh(2),
+    },
     inputLabel: {
-        fontSize: rf(1.4),
+        fontSize: rf(1.5),
         fontWeight: '600',
-        marginBottom: rh(0.7),
+        marginBottom: rh(0.8),
     },
     inputWrapper: {
         flexDirection: 'row',
         alignItems: 'center',
+        borderRadius: rw(2.5),
         borderWidth: 1,
-        borderRadius: rw(2),
-        paddingHorizontal: rw(3),
-        paddingVertical: rh(1.1),
+        paddingHorizontal: rw(3.5),
+        paddingVertical: rh(1.5),
     },
-    inputIcon: { marginRight: rw(2) },
+    inputIcon: {
+        marginRight: rw(2),
+    },
     input: {
         flex: 1,
-        fontSize: rf(1.4),
+        fontSize: rf(1.5),
+        paddingVertical: 0,
     },
+    
+    // Button Styles
     saveButton: {
-        paddingVertical: rh(1.6),
-        borderRadius: rw(2),
+        paddingVertical: rh(1.8),
+        borderRadius: rw(2.5),
         alignItems: 'center',
-        marginTop: rh(1),
-        marginBottom: rh(3),
+        justifyContent: 'center',
+        marginTop: rh(2),
+        marginBottom: rh(1),
+        shadowColor: '#000',
+        shadowOffset: { width: 0, height: 2 },
+        shadowOpacity: 0.2,
+        shadowRadius: 3.84,
+        elevation: 5,
     },
     saveButtonText: {
-        fontSize: rf(1.5),
+        fontSize: rf(1.6),
         fontWeight: '700',
         color: '#FFFFFF',
     },

@@ -119,7 +119,7 @@ const UserTypeSelectionScreen = ({ navigation }) => {
                 </View>
 
                 {/* Guest Button */}
-                <TouchableOpacity 
+                {/* <TouchableOpacity 
                     style={[styles.guestButton, { backgroundColor: theme.accent }]}
                     onPress={handleGuestContinue}
                     activeOpacity={0.8}
@@ -127,7 +127,7 @@ const UserTypeSelectionScreen = ({ navigation }) => {
                     <Text style={styles.guestButtonText}>
                         Continue as Guest
                     </Text>
-                </TouchableOpacity>
+                </TouchableOpacity> */}
             </View>
         </View>
     );

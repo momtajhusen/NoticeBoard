@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "764207704815",
+    "project_id": "notify-d6939",
+    "storage_bucket": "notify-d6939.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:764207704815:android:ae83c733e842dfa569c91a",
+        "android_client_info": {
+          "package_name": "com.mumtaz666raza.noticeboard"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyBS1194pP12eJIHg-NrMLrtSCu5uThMNlw"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}

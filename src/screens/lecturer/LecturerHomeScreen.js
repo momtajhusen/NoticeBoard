@@ -54,6 +54,23 @@ const LecturerHomeScreen = ({ navigation }) => {
         }
     };
 
+    const isNoticeExpired = (expiryDateStr) => {
+        if (!expiryDateStr || expiryDateStr === 'N/A') return false;
+        
+        try {
+            const [day, month, year] = expiryDateStr.split('/').map(Number);
+            const expiryDate = new Date(year, month - 1, day);
+            const today = new Date();
+            today.setHours(0, 0, 0, 0);
+            expiryDate.setHours(0, 0, 0, 0);
+            
+            return expiryDate < today;
+        } catch (error) {
+            console.error('Error checking expiry date:', error);
+            return false;
+        }
+    };
+
     const fetchData = async () => {
         try {
             setLoading(true);
@@ -115,11 +132,19 @@ const LecturerHomeScreen = ({ navigation }) => {
                 const notices = noticesData.slice(0, 5).map(notice => ({
                     id: notice.id.toString(),
                     title: notice.title,
+                    content: notice.content || notice.description || '',
                     category: notice.category?.name || 'General',
                     criticality: notice.criticality || 'moderate',
                     date: new Date(notice.created_at).toLocaleDateString('en-GB'),
+                    expiryDate: notice.expiry_date 
+                        ? new Date(notice.expiry_date).toLocaleDateString('en-GB') 
+                        : 'N/A',
                     status: notice.status || 'pending',
                     description: notice.description || notice.content || '',
+                    viewCount: notice.view_count || 0,
+                    thumbsUpCount: notice.thumbs_up_count || 0,
+                    smileCount: notice.smile_count || 0,
+                    attachment: notice.file_path || null,
                 }));
                 
                 setRecentNotices(notices);
@@ -140,6 +165,7 @@ const LecturerHomeScreen = ({ navigation }) => {
         switch (criticality?.toLowerCase()) {
             case 'high': return '#FF4444';
             case 'medium': return '#FFB800';
+            case 'moderate': return '#FFB800';
             case 'low': return '#00C853';
             default: return theme.subtext;
         }
@@ -155,12 +181,7 @@ const LecturerHomeScreen = ({ navigation }) => {
     };
 
     const handleStatCardPress = (filter, label) => {
-        // Agar Expired stat card hai to ExpiredScreen par navigate karo
-        // if (label === 'Expired') {
-        //     navigation.navigate('Expired');
-        // } else {
-            navigation.navigate('Notices', { filterStatus: filter });
-        // }
+        navigation.navigate('Notices', { filterStatus: filter });
     };
 
     const handleNoticePress = async (notice) => {
@@ -187,6 +208,12 @@ const LecturerHomeScreen = ({ navigation }) => {
                     reactions: detailedNotice.reaction_count || 0,
                     hodComment: detailedNotice.hod_additional_info || null,
                     attachment: detailedNotice.file_path || null,
+                    viewCount: detailedNotice.view_count || 0,
+                    thumbsUpCount: detailedNotice.thumbs_up_count || 0,
+                    smileCount: detailedNotice.smile_count || 0,
+                    noticeType: detailedNotice.notice_type || 'text',
+                    file_name: detailedNotice.file_name || null,
+                    file_mime_type: detailedNotice.file_mime_type || null,
                 });
             }
         } catch (error) {
@@ -309,17 +336,63 @@ const LecturerHomeScreen = ({ navigation }) => {
                                         styles.statusBadge,
                                         { backgroundColor: getStatusColor(notice.status) + '20' }
                                     ]}>
+                                        <Ionicons 
+                                            name={getStatusIcon(notice.status)} 
+                                            size={rf(1.3)} 
+                                            color={getStatusColor(notice.status)} 
+                                        />
                                         <Text style={[styles.statusText, { color: getStatusColor(notice.status) }]}>
                                             {notice.status.toUpperCase()}
                                         </Text>
                                     </View>
                                 </View>
+
+                                <Text style={[styles.noticeContent, { color: theme.subtext }]} numberOfLines={2}>
+                                    {notice.content}
+                                </Text>
+
+                                {notice.attachment && (
+                                    <View style={[styles.attachmentBadge, { backgroundColor: theme.accent + '10' }]}>
+                                        <Ionicons name="attach" size={rf(1.3)} color={theme.accent} />
+                                        <Text style={[styles.attachmentText, { color: theme.accent }]}>
+                                            Has Attachment
+                                        </Text>
+                                    </View>
+                                )}
+
                                 <View style={styles.noticeFooter}>
                                     <View style={styles.dateContainer}>
                                         <Ionicons name="calendar-outline" size={rf(1.3)} color={theme.subtext} />
                                         <Text style={[styles.dateText, { color: theme.subtext }]}>{notice.date}</Text>
                                     </View>
+                                    <View style={styles.statsContainer}>
+                                        <View style={[styles.statItem, { backgroundColor: theme.background }]}>
+                                            <Ionicons name="eye-outline" size={rf(1.3)} color={theme.subtext} />
+                                            <Text style={[styles.statText, { color: theme.subtext }]}>
+                                                {notice.viewCount}
+                                            </Text>
+                                        </View>
+                                        <View style={[styles.statItem, { backgroundColor: theme.background }]}>
+                                            <Ionicons name="thumbs-up-outline" size={rf(1.3)} color={theme.subtext} />
+                                            <Text style={[styles.statText, { color: theme.subtext }]}>
+                                                {notice.thumbsUpCount}
+                                            </Text>
+                                        </View>
+                                        <View style={[styles.statItem, { backgroundColor: theme.background }]}>
+                                            <Ionicons name="happy-outline" size={rf(1.3)} color={theme.subtext} />
+                                            <Text style={[styles.statText, { color: theme.subtext }]}>
+                                                {notice.smileCount}
+                                            </Text>
+                                        </View>
+                                    </View>
                                 </View>
+
+                                {isNoticeExpired(notice.expiryDate) && (
+                                    <View style={[styles.expiredBadge, { backgroundColor: '#FF4444' + '15' }]}>
+                                        <Ionicons name="alert-circle" size={rf(1.2)} color="#FF4444" />
+                                        <Text style={[styles.expiredText, { color: '#FF4444' }]}>Expired</Text>
+                                    </View>
+                                )}
                             </TouchableOpacity>
                         ))
                     ) : (
@@ -351,6 +424,8 @@ const LecturerHomeScreen = ({ navigation }) => {
                 getStatusIcon={getStatusIcon}
                 onEdit={handleEditNotice}
                 onDelete={handleDeleteNotice}
+                showReactions={true}
+                showAttachment={true}
             />
         </View>
     );
@@ -384,11 +459,67 @@ const styles = StyleSheet.create({
     noticeInfo: { flex: 1 },
     noticeTitle: { fontSize: rf(1.4), fontWeight: '600', marginBottom: rh(0.3) },
     noticeCategory: { fontSize: rf(1.2) },
-    statusBadge: { paddingHorizontal: rw(2.5), paddingVertical: rh(0.4), borderRadius: rw(1) },
+    statusBadge: { flexDirection: 'row', alignItems: 'center', paddingHorizontal: rw(2), paddingVertical: rh(0.4), borderRadius: rw(1), gap: rw(1) },
     statusText: { fontSize: rf(1), fontWeight: '700' },
-    noticeFooter: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
-    dateContainer: { flexDirection: 'row', alignItems: 'center', gap: rw(1) },
-    dateText: { fontSize: rf(1.2) },
+    noticeContent: { fontSize: rf(1.3), lineHeight: rf(1.9), marginBottom: rh(1.2) },
+    noticeFooter: { 
+        flexDirection: 'row', 
+        justifyContent: 'space-between', 
+        alignItems: 'center',
+        marginTop: rh(0.5),
+    },
+    dateContainer: { 
+        flexDirection: 'row', 
+        alignItems: 'center', 
+        gap: rw(1.5),
+        flex: 1,
+    },
+    dateText: { 
+        fontSize: rf(1.2),
+        fontWeight: '500',
+    },
+    statItem: { 
+        flexDirection: 'row', 
+        alignItems: 'center', 
+        gap: rw(0.8),
+        paddingHorizontal: rw(1.5),
+        paddingVertical: rh(0.3),
+        borderRadius: rw(1.5),
+    },
+    statText: { 
+        fontSize: rf(1.15), 
+        fontWeight: '600',
+        minWidth: rw(3.5),
+        textAlign: 'center',
+    },
+    expiredBadge: {
+        flexDirection: 'row',
+        alignItems: 'center',
+        alignSelf: 'flex-start',
+        paddingHorizontal: rw(2),
+        paddingVertical: rh(0.4),
+        borderRadius: rw(1),
+        gap: rw(1),
+        marginTop: rh(0.8),
+    },
+    expiredText: {
+        fontSize: rf(1),
+        fontWeight: '600',
+    },
+    attachmentBadge: {
+        flexDirection: 'row',
+        alignItems: 'center',
+        alignSelf: 'flex-start',
+        paddingHorizontal: rw(2),
+        paddingVertical: rh(0.5),
+        borderRadius: rw(1),
+        gap: rw(1),
+        marginBottom: rh(1),
+    },
+    attachmentText: {
+        fontSize: rf(1.1),
+        fontWeight: '600',
+    },
     emptyContainer: { alignItems: 'center', paddingVertical: rh(4) },
     emptyText: { fontSize: rf(1.4), marginTop: rh(1), marginBottom: rh(2) },
     emptyButton: { paddingHorizontal: rw(5), paddingVertical: rh(1.2), borderRadius: rw(2) },

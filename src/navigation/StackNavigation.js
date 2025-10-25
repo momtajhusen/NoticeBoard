@@ -12,6 +12,8 @@ import ForgotPasswordScreen from '../screens/common/ForgotPasswordScreen';
 import StudentBottomNavigation from './StudentBottomNavigation';
 import LecturerBottomNavigation from './LecturerBottomNavigation';
 import HodBottomNavigation from './HodBottomNavigation';
+import OtpVerificationScreen from '../screens/common/OtpVerificationScreen';
+import NewPasswordScreen from '../screens/common/NewPasswordScreen';
 
 const Stack = createNativeStackNavigator();
 
@@ -33,6 +35,9 @@ export default function StackNavigation() {
       <Stack.Screen name="StudentBottomNavigation" component={StudentBottomNavigation} />
       <Stack.Screen name="LecturerBottomNavigation" component={LecturerBottomNavigation} />
       <Stack.Screen name="HodBottomNavigation" component={HodBottomNavigation} />
+
+      <Stack.Screen name="OtpVerification" component={OtpVerificationScreen} />
+      <Stack.Screen name="NewPassword" component={NewPasswordScreen} />
 
 
     </Stack.Navigator>

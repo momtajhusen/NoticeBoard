@@ -2,6 +2,7 @@ import React from 'react';
 import { View, Text, StyleSheet, ScrollView, TouchableOpacity, Modal, ActivityIndicator, Alert } from 'react-native';
 import { rw, rh, rf } from '../constants/responsive';
 import { Ionicons } from '@expo/vector-icons';
+import AttachmentCard from './AttachmentCard';
 
 const NoticeDetailModal = ({ 
     visible, 
@@ -14,6 +15,8 @@ const NoticeDetailModal = ({
     getStatusIcon,
     onEdit,
     onDelete,
+    showReactions = false,
+    showAttachment = false,
 }) => {
     // Check if notice can be edited/deleted
     const canModify = notice && ['draft', 'pending', 'rejected'].includes(notice.status?.toLowerCase());
@@ -81,6 +84,46 @@ const NoticeDetailModal = ({
                                 {notice.content}
                             </Text>
 
+                            {/* Reactions & Views Section */}
+                            {showReactions && (
+                                <View style={[styles.statsSection, { backgroundColor: theme.secondary }]}>
+                                    <View style={styles.statBox}>
+                                        <Ionicons name="eye-outline" size={rf(2.5)} color={theme.accent} />
+                                        <Text style={[styles.statValue, { color: theme.text }]}>
+                                            {notice.viewCount || 0}
+                                        </Text>
+                                        <Text style={[styles.statLabel, { color: theme.subtext }]}>Views</Text>
+                                    </View>
+                                    <View style={[styles.statDivider, { backgroundColor: theme.border }]} />
+                                    <View style={styles.statBox}>
+                                        <Ionicons name="thumbs-up-outline" size={rf(2.5)} color={theme.accent} />
+                                        <Text style={[styles.statValue, { color: theme.text }]}>
+                                            {notice.thumbsUpCount || 0}
+                                        </Text>
+                                        <Text style={[styles.statLabel, { color: theme.subtext }]}>Likes</Text>
+                                    </View>
+                                    <View style={[styles.statDivider, { backgroundColor: theme.border }]} />
+                                    <View style={styles.statBox}>
+                                        <Ionicons name="happy-outline" size={rf(2.5)} color="#FFB800" />
+                                        <Text style={[styles.statValue, { color: theme.text }]}>
+                                            {notice.smileCount || 0}
+                                        </Text>
+                                        <Text style={[styles.statLabel, { color: theme.subtext }]}>Smiles</Text>
+                                    </View>
+                                </View>
+                            )}
+
+                            {/* Attachment Section */}
+                            {showAttachment && notice.attachment && (
+                                <AttachmentCard
+                                    attachment={notice.attachment}
+                                    fileName={notice.file_name}
+                                    noticeType={notice.noticeType}
+                                    fileMimeType={notice.file_mime_type}
+                                    theme={theme}
+                                />
+                            )}
+
                             <View style={[styles.detailsGrid, { backgroundColor: theme.secondary }]}>
                                 <DetailRow 
                                     icon="pricetag-outline" 
@@ -124,23 +167,8 @@ const NoticeDetailModal = ({
                                     label="Language" 
                                     value={notice.language?.charAt(0).toUpperCase() + notice.language?.slice(1)} 
                                     theme={theme} 
+                                    isLast
                                 />
-                                <DetailRow 
-                                    icon="thumbs-up-outline" 
-                                    label="Reactions" 
-                                    value={notice.reactions?.toString() || '0'} 
-                                    theme={theme} 
-                                    isLast={!notice.attachment}
-                                />
-                                {notice.attachment && (
-                                    <DetailRow 
-                                        icon="attach-outline" 
-                                        label="Attachment" 
-                                        value="View File" 
-                                        theme={theme} 
-                                        isLast
-                                    />
-                                )}
                             </View>
 
                             {notice.hodComment && (
@@ -261,6 +289,34 @@ const styles = StyleSheet.create({
         lineHeight: rf(2.1),
         marginBottom: rh(2),
     },
+    // Stats Section
+    statsSection: {
+        flexDirection: 'row',
+        justifyContent: 'space-around',
+        alignItems: 'center',
+        paddingVertical: rh(2),
+        paddingHorizontal: rw(3),
+        borderRadius: rw(2.5),
+        marginBottom: rh(2),
+    },
+    statBox: {
+        alignItems: 'center',
+        flex: 1,
+    },
+    statValue: {
+        fontSize: rf(2.2),
+        fontWeight: '700',
+        marginTop: rh(0.5),
+    },
+    statLabel: {
+        fontSize: rf(1.2),
+        marginTop: rh(0.3),
+    },
+    statDivider: {
+        width: 1,
+        height: rh(5),
+        marginHorizontal: rw(2),
+    },
     detailsGrid: {
         borderRadius: rw(2.5),
         padding: rw(3),
@@ -327,4 +383,4 @@ const styles = StyleSheet.create({
     },
 });
 
-export default NoticeDetailModal;
+export default NoticeDetailModal

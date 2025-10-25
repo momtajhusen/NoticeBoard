@@ -7,7 +7,7 @@ import {
     TouchableOpacity, 
     Modal, 
     ActivityIndicator,
-    Alert 
+    Alert
 } from 'react-native';
 import { useTheme } from '../themes/ThemeContext';
 import { rw, rh, rf } from '../constants/responsive';
@@ -16,9 +16,10 @@ import {
     getNotice,
     reactToNotice, 
     removeReaction, 
-    getNoticeReactions, 
+    getNoticeReactions,
     markNoticeAsViewed 
 } from '../services';
+import AttachmentCard from './AttachmentCard';
 
 const StudentNoticeDetailModal = ({
     visible,
@@ -31,14 +32,6 @@ const StudentNoticeDetailModal = ({
     const [selectedNotice, setSelectedNotice] = useState(null);
     const [reactionBreakdown, setReactionBreakdown] = useState({});
 
-    // Reaction types matching backend
-    const reactionTypes = [
-        { icon: 'thumbs-up', label: 'thumbs_up', displayLabel: 'Like', color: '#4267B2' },
-        { icon: 'heart', label: 'heart', displayLabel: 'Love', color: '#FF4444' },
-        { icon: 'happy', label: 'smile', displayLabel: 'Happy', color: '#FFB800' },
-        { icon: 'star', label: 'celebrate', displayLabel: 'Star', color: '#FFD700' },
-    ];
-
     useEffect(() => {
         if (visible && noticeId) {
             fetchNoticeDetails();
@@ -49,12 +42,10 @@ const StudentNoticeDetailModal = ({
         try {
             setLoading(true);
             
-            // Mark as viewed (non-blocking)
             markNoticeAsViewed(noticeId).catch(err => 
                 console.log('Error marking as viewed:', err)
             );
             
-            // Fetch full notice details
             const response = await getNotice(noticeId);
             console.log('Notice Detail Response:', response.data);
             
@@ -62,7 +53,6 @@ const StudentNoticeDetailModal = ({
                 setSelectedNotice(response.data.data);
             }
             
-            // Fetch reaction breakdown
             await fetchReactionBreakdown();
             
         } catch (error) {
@@ -81,7 +71,6 @@ const StudentNoticeDetailModal = ({
             if (reactionsResponse.data.success) {
                 const breakdown = reactionsResponse.data.data.breakdown || [];
                 
-                // Convert array to object
                 const breakdownObj = {};
                 breakdown.forEach(item => {
                     breakdownObj[item.reaction_type] = item.count;
@@ -97,9 +86,10 @@ const StudentNoticeDetailModal = ({
     const handleReaction = async (reactionType) => {
         if (!selectedNotice) return;
 
+        const isSameReaction = selectedNotice.user_reaction_type === reactionType;
+
         try {
-            if (selectedNotice.user_has_reacted) {
-                // Remove reaction
+            if (isSameReaction) {
                 console.log('Removing reaction from notice:', noticeId);
                 await removeReaction(noticeId);
                 
@@ -107,33 +97,51 @@ const StudentNoticeDetailModal = ({
                     ...prev,
                     user_has_reacted: false,
                     user_reaction_type: null,
-                    reaction_count: Math.max(0, (prev.reaction_count || 0) - 1)
+                    reaction_count: Math.max(0, (prev.reaction_count || 0) - 1),
+                    thumbs_up_count: reactionType === 'thumbs_up' 
+                        ? Math.max(0, (prev.thumbs_up_count || 0) - 1)
+                        : (prev.thumbs_up_count || 0),
+                    smile_count: reactionType === 'smile'
+                        ? Math.max(0, (prev.smile_count || 0) - 1)
+                        : (prev.smile_count || 0)
                 }));
             } else {
-                // Add reaction
-                console.log('Adding reaction to notice:', noticeId, 'Type:', reactionType);
+                console.log('Setting reaction to notice:', noticeId, 'Type:', reactionType);
                 await reactToNotice(noticeId, reactionType);
                 
+                let thumbsUpCount = selectedNotice.thumbs_up_count || 0;
+                let smileCount = selectedNotice.smile_count || 0;
+
+                if (selectedNotice.user_has_reacted) {
+                    if (selectedNotice.user_reaction_type === 'thumbs_up') {
+                        thumbsUpCount = Math.max(0, thumbsUpCount - 1);
+                    } else if (selectedNotice.user_reaction_type === 'smile') {
+                        smileCount = Math.max(0, smileCount - 1);
+                    }
+                }
+
+                if (reactionType === 'thumbs_up') {
+                    thumbsUpCount += 1;
+                } else if (reactionType === 'smile') {
+                    smileCount += 1;
+                }
+
                 setSelectedNotice(prev => ({
                     ...prev,
                     user_has_reacted: true,
                     user_reaction_type: reactionType,
-                    reaction_count: (prev.reaction_count || 0) + 1
+                    reaction_count: selectedNotice.user_has_reacted
+                        ? (prev.reaction_count || 0)
+                        : (prev.reaction_count || 0) + 1,
+                    thumbs_up_count: thumbsUpCount,
+                    smile_count: smileCount
                 }));
             }
             
-            // Refresh reaction breakdown
             await fetchReactionBreakdown();
             
-            // Notify parent component
             if (onReactionUpdate) {
-                onReactionUpdate(noticeId, {
-                    user_has_reacted: !selectedNotice.user_has_reacted,
-                    user_reaction_type: selectedNotice.user_has_reacted ? null : reactionType,
-                    reaction_count: selectedNotice.user_has_reacted 
-                        ? Math.max(0, (selectedNotice.reaction_count || 0) - 1)
-                        : (selectedNotice.reaction_count || 0) + 1
-                });
+                onReactionUpdate(noticeId, selectedNotice);
             }
         } catch (error) {
             console.error('Error handling reaction:', error);
@@ -159,36 +167,14 @@ const StudentNoticeDetailModal = ({
         }
     };
 
-    const getFileIcon = (type) => {
-        const fileType = type?.toLowerCase() || '';
-        if (fileType.includes('pdf')) return 'document-text';
-        if (fileType.includes('image') || fileType.includes('jpg') || fileType.includes('png')) return 'image';
-        if (fileType.includes('video') || fileType.includes('mp4')) return 'videocam';
-        if (fileType.includes('audio') || fileType.includes('mp3')) return 'musical-notes';
-        return 'attach';
-    };
-
-    const getReactionIcon = (reactionType) => {
-        const reaction = reactionTypes.find(r => r.label === reactionType);
-        return reaction ? reaction.icon : 'happy-outline';
-    };
-
-    const getReactionColor = (reactionType) => {
-        const reaction = reactionTypes.find(r => r.label === reactionType);
-        return reaction ? reaction.color : theme.accent;
-    };
-
-    const getReactionDisplayLabel = (reactionType) => {
-        const reaction = reactionTypes.find(r => r.label === reactionType);
-        return reaction ? reaction.displayLabel : reactionType;
-    };
-
     const formatDate = (dateString) => {
+        if (!dateString) return 'N/A';
         const date = new Date(dateString);
         return date.toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' });
     };
 
     const formatTime = (dateString) => {
+        if (!dateString) return 'N/A';
         const date = new Date(dateString);
         return date.toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit' });
     };
@@ -202,7 +188,6 @@ const StudentNoticeDetailModal = ({
         >
             <View style={styles.modalContainer}>
                 <View style={[styles.modalContent, { backgroundColor: theme.primary }]}>
-                    {/* Header */}
                     <View style={[styles.modalHeader, { borderBottomColor: theme.border }]}>
                         <Text style={[styles.modalTitle, { color: theme.text }]}>Notice Details</Text>
                         <TouchableOpacity onPress={onClose}>
@@ -218,7 +203,6 @@ const StudentNoticeDetailModal = ({
                     ) : (
                         selectedNotice && (
                             <ScrollView style={styles.modalBody} showsVerticalScrollIndicator={false}>
-                                {/* Emergency Banner */}
                                 {selectedNotice.is_emergency && (
                                     <View style={styles.emergencyBanner}>
                                         <Ionicons name="warning" size={rf(1.8)} color="#FFFFFF" />
@@ -226,7 +210,6 @@ const StudentNoticeDetailModal = ({
                                     </View>
                                 )}
 
-                                {/* Category and Criticality Badges */}
                                 <View style={styles.modalBadges}>
                                     <View style={[styles.categoryBadge, { backgroundColor: theme.accent + '20' }]}>
                                         <Text style={[styles.categoryLabel, { color: theme.accent }]}>
@@ -241,72 +224,81 @@ const StudentNoticeDetailModal = ({
                                     </View>
                                 </View>
 
-                                {/* Title */}
                                 <Text style={[styles.modalNoticeTitle, { color: theme.text }]}>
                                     {selectedNotice.title}
                                 </Text>
 
-                                {/* Content */}
                                 <Text style={[styles.modalNoticeContent, { color: theme.text }]}>
                                     {selectedNotice.display_content || selectedNotice.content || 'No content available'}
                                 </Text>
 
-                                {/* Attachments */}
                                 {selectedNotice.file_path && (
-                                    <View style={styles.attachmentsSection}>
-                                        <Text style={[styles.sectionTitle, { color: theme.text }]}>
-                                            Attachment
-                                        </Text>
+                                    <AttachmentCard
+                                        attachment={selectedNotice.file_path}
+                                        fileName={selectedNotice.file_name}
+                                        noticeType={selectedNotice.notice_type}
+                                        fileMimeType={selectedNotice.file_mime_type}
+                                        theme={theme}
+                                    />
+                                )}
+
+                                <Text style={[styles.reactionPrompt, { color: theme.text }]}>
+                                    React to this notice:
+                                </Text>
+
+                                <View style={[styles.modalReactionSection, { borderBottomColor: theme.border }]}>
+                                    <View style={styles.reactionButtons}>
                                         <TouchableOpacity 
-                                            style={[styles.attachmentItem, { backgroundColor: theme.secondary, borderColor: theme.border }]}
+                                            style={[styles.reactionButton, { 
+                                                backgroundColor: selectedNotice.user_reaction_type === 'thumbs_up' 
+                                                    ? theme.accent + '20' 
+                                                    : 'transparent' 
+                                            }]}
+                                            onPress={() => handleReaction('thumbs_up')}
                                         >
                                             <Ionicons 
-                                                name={getFileIcon(selectedNotice.file_mime_type)} 
-                                                size={rf(2.5)} 
-                                                color={theme.accent} 
+                                                name={selectedNotice.user_reaction_type === 'thumbs_up' ? "thumbs-up" : "thumbs-up-outline"} 
+                                                size={rf(2)} 
+                                                color={selectedNotice.user_reaction_type === 'thumbs_up' ? theme.accent : theme.subtext} 
                                             />
-                                            <View style={styles.attachmentInfo}>
-                                                <Text style={[styles.attachmentName, { color: theme.text }]}>
-                                                    {selectedNotice.file_name || 'Attachment'}
-                                                </Text>
-                                                <Text style={[styles.attachmentType, { color: theme.subtext }]}>
-                                                    {selectedNotice.notice_type?.toUpperCase() || 'FILE'}
-                                                </Text>
-                                            </View>
-                                            <Ionicons name="download-outline" size={rf(2)} color={theme.accent} />
+                                            <Text style={[styles.reactionLabel, { color: selectedNotice.user_reaction_type === 'thumbs_up' ? theme.accent : theme.subtext }]}>
+                                                {selectedNotice.thumbs_up_count || 0}
+                                            </Text>
+                                        </TouchableOpacity>
+
+                                        <TouchableOpacity 
+                                            style={[styles.reactionButton, { 
+                                                backgroundColor: selectedNotice.user_reaction_type === 'smile' 
+                                                    ? '#FFB800' + '20' 
+                                                    : 'transparent' 
+                                            }]}
+                                            onPress={() => handleReaction('smile')}
+                                        >
+                                            <Ionicons 
+                                                name={selectedNotice.user_reaction_type === 'smile' ? "happy" : "happy-outline"} 
+                                                size={rf(2)} 
+                                                color={selectedNotice.user_reaction_type === 'smile' ? '#FFB800' : theme.subtext} 
+                                            />
+                                            <Text style={[styles.reactionLabel, { color: selectedNotice.user_reaction_type === 'smile' ? '#FFB800' : theme.subtext }]}>
+                                                {selectedNotice.smile_count || 0}
+                                            </Text>
                                         </TouchableOpacity>
                                     </View>
-                                )}
 
-                                {/* Reaction Breakdown */}
-                                {Object.keys(reactionBreakdown).length > 0 && (
-                                    <View style={styles.reactionBreakdownSection}>
-                                        <Text style={[styles.sectionTitle, { color: theme.text }]}>
-                                            Reactions ({selectedNotice.reaction_count || 0})
+                                    <View style={styles.viewCount}>
+                                        <Ionicons 
+                                            name="eye-outline" 
+                                            size={rf(1.8)} 
+                                            color={theme.subtext} 
+                                        />
+                                        <Text style={[styles.viewCountText, { color: theme.subtext }]}>
+                                            {selectedNotice.view_count || 0}
                                         </Text>
-                                        <View style={styles.reactionBreakdownList}>
-                                            {Object.entries(reactionBreakdown).map(([type, count]) => (
-                                                <View key={type} style={[styles.reactionBreakdownItem, { backgroundColor: theme.secondary }]}>
-                                                    <Ionicons 
-                                                        name={getReactionIcon(type)} 
-                                                        size={rf(2)} 
-                                                        color={getReactionColor(type)} 
-                                                    />
-                                                    <Text style={[styles.reactionBreakdownLabel, { color: theme.text }]}>
-                                                        {getReactionDisplayLabel(type)}
-                                                    </Text>
-                                                    <Text style={[styles.reactionBreakdownCount, { color: theme.subtext }]}>
-                                                        {count}
-                                                    </Text>
-                                                </View>
-                                            ))}
-                                        </View>
                                     </View>
-                                )}
+                                </View>
 
-                                {/* Notice Information */}
                                 <View style={styles.infoSection}>
-                                    <Text style={[styles.sectionTitle, { color: theme.text }]}>
+                                    <Text style={[styles.sectionTitle, { color: theme.text, marginBottom: rh(1.5) }]}>
                                         Notice Information
                                     </Text>
                                     
@@ -337,8 +329,7 @@ const StudentNoticeDetailModal = ({
                                                 Target Audience
                                             </Text>
                                             <Text style={[styles.infoValue, { color: theme.text }]}>
-                                                Semester {selectedNotice.target_semesters?.join(', ') || 'All'} • 
-                                                Section {selectedNotice.target_sections?.join(', ') || 'All'}
+                                                Semester {selectedNotice.target_semesters?.join(', ') || 'All'} • Section {selectedNotice.target_sections?.join(', ') || 'All'}
                                             </Text>
                                         </View>
                                     </View>
@@ -374,45 +365,7 @@ const StudentNoticeDetailModal = ({
                                     </View>
                                 </View>
 
-                                {/* Reaction Buttons */}
-                                <View style={styles.modalReactionContainer}>
-                                    <Text style={[styles.reactionPrompt, { color: theme.text }]}>
-                                        React to this notice:
-                                    </Text>
-                                    <View style={styles.modalReactionOptions}>
-                                        {reactionTypes.map((reaction) => (
-                                            <TouchableOpacity
-                                                key={reaction.label}
-                                                style={[
-                                                    styles.modalReactionButton,
-                                                    { 
-                                                        backgroundColor: selectedNotice.user_reaction_type === reaction.label 
-                                                            ? reaction.color + '20' 
-                                                            : theme.secondary,
-                                                        borderColor: selectedNotice.user_reaction_type === reaction.label 
-                                                            ? reaction.color 
-                                                            : theme.border,
-                                                    }
-                                                ]}
-                                                onPress={() => handleReaction(reaction.label)}
-                                            >
-                                                <Ionicons 
-                                                    name={reaction.icon} 
-                                                    size={rf(2.8)} 
-                                                    color={reaction.color} 
-                                                />
-                                                <Text style={[
-                                                    styles.modalReactionLabel,
-                                                    { color: theme.text }
-                                                ]}>
-                                                    {reaction.displayLabel}
-                                                </Text>
-                                            </TouchableOpacity>
-                                        ))}
-                                    </View>
-                                </View>
-
-                                <View style={{ height: rh(2) }} />
+                                <View style={{ height: rh(3) }} />
                             </ScrollView>
                         )
                     )}
@@ -423,44 +376,169 @@ const StudentNoticeDetailModal = ({
 };
 
 const styles = StyleSheet.create({
-    modalContainer: { flex: 1, backgroundColor: 'rgba(0, 0, 0, 0.5)', justifyContent: 'flex-end' },
-    modalContent: { borderTopLeftRadius: rw(6), borderTopRightRadius: rw(6), maxHeight: '90%' },
-    modalHeader: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', paddingHorizontal: rw(4), paddingVertical: rh(2), borderBottomWidth: 1 },
-    modalTitle: { fontSize: rf(2.2), fontWeight: '700' },
-    loadingContainer: { flex: 1, justifyContent: 'center', alignItems: 'center', paddingVertical: rh(10) },
-    loadingText: { fontSize: rf(1.6), fontWeight: '500', marginTop: rh(2) },
-    modalBody: { paddingHorizontal: rw(4), paddingTop: rh(2) },
-    emergencyBanner: { flexDirection: 'row', alignItems: 'center', backgroundColor: '#FF4444', paddingHorizontal: rw(3), paddingVertical: rh(1), borderRadius: rw(2), marginBottom: rh(2), alignSelf: 'flex-start' },
-    emergencyText: { color: '#FFFFFF', fontSize: rf(1.4), fontWeight: '700', letterSpacing: 0.5, marginLeft: rw(2) },
-    modalBadges: { flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', marginBottom: rh(2) },
-    categoryBadge: { paddingHorizontal: rw(3), paddingVertical: rh(0.6), borderRadius: rw(1.5), marginRight: rw(2) },
-    categoryLabel: { fontSize: rf(1.2), fontWeight: '700' },
-    criticalityBadge: { flexDirection: 'row', alignItems: 'center', paddingHorizontal: rw(2), paddingVertical: rh(0.6), borderRadius: rw(1.5) },
-    criticalityDot: { width: rw(2), height: rw(2), borderRadius: rw(1), marginRight: rw(1.5) },
-    criticalityText: { fontSize: rf(1.2), fontWeight: '600' },
-    modalNoticeTitle: { fontSize: rf(2.2), fontWeight: '700', lineHeight: rf(2.8), marginBottom: rh(2) },
-    modalNoticeContent: { fontSize: rf(1.6), lineHeight: rf(2.4), marginBottom: rh(3) },
-    attachmentsSection: { marginBottom: rh(3) },
-    sectionTitle: { fontSize: rf(1.8), fontWeight: '700', marginBottom: rh(1.5) },
-    attachmentItem: { flexDirection: 'row', alignItems: 'center', padding: rw(3), borderRadius: rw(2), borderWidth: 1, marginBottom: rh(1) },
-    attachmentInfo: { flex: 1, marginLeft: rw(3) },
-    attachmentName: { fontSize: rf(1.5), fontWeight: '600', marginBottom: rh(0.3) },
-    attachmentType: { fontSize: rf(1.2) },
-    reactionBreakdownSection: { marginBottom: rh(3) },
-    reactionBreakdownList: { flexDirection: 'row', flexWrap: 'wrap', gap: rw(2) },
-    reactionBreakdownItem: { flexDirection: 'row', alignItems: 'center', paddingHorizontal: rw(3), paddingVertical: rh(1), borderRadius: rw(5), minWidth: '45%' },
-    reactionBreakdownLabel: { fontSize: rf(1.4), fontWeight: '600', marginLeft: rw(2), flex: 1 },
-    reactionBreakdownCount: { fontSize: rf(1.4), fontWeight: '700' },
-    infoSection: { marginBottom: rh(3) },
-    infoRow: { flexDirection: 'row', alignItems: 'center', marginBottom: rh(2) },
-    infoContent: { flex: 1, marginLeft: rw(3) },
-    infoLabel: { fontSize: rf(1.3), marginBottom: rh(0.3) },
-    infoValue: { fontSize: rf(1.5), fontWeight: '600' },
-    modalReactionContainer: { marginBottom: rh(3) },
-    reactionPrompt: { fontSize: rf(1.6), fontWeight: '600', marginBottom: rh(1.5) },
-    modalReactionOptions: { flexDirection: 'row', justifyContent: 'space-between', gap: rw(2) },
-    modalReactionButton: { flex: 1, alignItems: 'center', paddingVertical: rh(1.5), borderRadius: rw(2), borderWidth: 1.5 },
-    modalReactionLabel: { fontSize: rf(1.3), fontWeight: '600', marginTop: rh(0.5) },
+    modalContainer: { 
+        flex: 1, 
+        backgroundColor: 'rgba(0, 0, 0, 0.5)', 
+        justifyContent: 'flex-end' 
+    },
+    modalContent: { 
+        borderTopLeftRadius: rw(6), 
+        borderTopRightRadius: rw(6), 
+        maxHeight: '90%' 
+    },
+    modalHeader: { 
+        flexDirection: 'row', 
+        justifyContent: 'space-between', 
+        alignItems: 'center', 
+        paddingHorizontal: rw(4), 
+        paddingVertical: rh(2), 
+        borderBottomWidth: 1 
+    },
+    modalTitle: { 
+        fontSize: rf(2.2), 
+        fontWeight: '700' 
+    },
+    loadingContainer: { 
+        flex: 1, 
+        justifyContent: 'center', 
+        alignItems: 'center', 
+        paddingVertical: rh(10) 
+    },
+    loadingText: { 
+        fontSize: rf(1.6), 
+        fontWeight: '500', 
+        marginTop: rh(2) 
+    },
+    modalBody: { 
+        paddingHorizontal: rw(4), 
+        paddingTop: rh(2) 
+    },
+    emergencyBanner: { 
+        flexDirection: 'row', 
+        alignItems: 'center', 
+        backgroundColor: '#FF4444', 
+        paddingHorizontal: rw(3), 
+        paddingVertical: rh(1), 
+        borderRadius: rw(2), 
+        marginBottom: rh(2), 
+        alignSelf: 'flex-start' 
+    },
+    emergencyText: { 
+        color: '#FFFFFF', 
+        fontSize: rf(1.4), 
+        fontWeight: '700', 
+        letterSpacing: 0.5, 
+        marginLeft: rw(2) 
+    },
+    modalBadges: { 
+        flexDirection: 'row', 
+        alignItems: 'center', 
+        flexWrap: 'wrap', 
+        marginBottom: rh(2) 
+    },
+    categoryBadge: { 
+        paddingHorizontal: rw(3), 
+        paddingVertical: rh(0.6), 
+        borderRadius: rw(1.5), 
+        marginRight: rw(2) 
+    },
+    categoryLabel: { 
+        fontSize: rf(1.2), 
+        fontWeight: '700' 
+    },
+    criticalityBadge: { 
+        flexDirection: 'row', 
+        alignItems: 'center', 
+        paddingHorizontal: rw(2), 
+        paddingVertical: rh(0.6), 
+        borderRadius: rw(1.5) 
+    },
+    criticalityDot: { 
+        width: rw(2), 
+        height: rw(2), 
+        borderRadius: rw(1), 
+        marginRight: rw(1.5) 
+    },
+    criticalityText: { 
+        fontSize: rf(1.2), 
+        fontWeight: '600' 
+    },
+    modalNoticeTitle: { 
+        fontSize: rf(2.2), 
+        fontWeight: '700', 
+        lineHeight: rf(2.8), 
+        marginBottom: rh(2) 
+    },
+    modalNoticeContent: { 
+        fontSize: rf(1.6), 
+        lineHeight: rf(2.4), 
+        marginBottom: rh(3) 
+    },
+    sectionTitle: {
+        fontSize: rf(1.6),
+        fontWeight: '600',
+        marginBottom: rh(1.2),
+    },
+    reactionPrompt: {
+        fontSize: rf(1.6),
+        fontWeight: '500',
+        marginBottom: rh(1),
+    },
+    modalReactionSection: {
+        flexDirection: 'row',
+        justifyContent: 'space-between',
+        alignItems: 'center',
+        paddingTop: rh(1.5),
+        paddingBottom: rh(1.5),
+        marginBottom: rh(2),
+        borderBottomWidth: 1,
+    },
+    reactionButtons: {
+        flexDirection: 'row',
+        alignItems: 'center',
+        gap: rw(2),
+    },
+    reactionButton: {
+        padding: rw(2),
+        borderRadius: rw(2),
+        justifyContent: 'center',
+        alignItems: 'center',
+        flexDirection: 'row',
+        gap: rw(0.8),
+    },
+    reactionLabel: {
+        fontSize: rf(1.4),
+        fontWeight: '600',
+    },
+    viewCount: {
+        flexDirection: 'row',
+        alignItems: 'center',
+        gap: rw(1.5),
+    },
+    viewCountText: {
+        fontSize: rf(1.4),
+        fontWeight: '500',
+    },
+    infoSection: {
+        marginBottom: rh(3),
+    },
+    infoRow: {
+        flexDirection: 'row',
+        alignItems: 'center',
+        marginBottom: rh(1.2),
+    },
+    infoContent: {
+        marginLeft: rw(2),
+    },
+    infoLabel: {
+        fontSize: rf(1.2),
+        fontWeight: '600',
+        marginBottom: rh(0.2),
+    },
+    infoValue: {
+        fontSize: rf(1.4),
+        fontWeight: '500',
+    },
 });
 
 export default StudentNoticeDetailModal;

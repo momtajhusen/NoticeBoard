@@ -1,41 +1,58 @@
 {
   "expo": {
-    "name": "NoticeBoard",
+    "name": "NotiFy",
     "slug": "NoticeBoard",
     "version": "1.0.0",
     "orientation": "portrait",
-    "icon": "./assets/icon.png",
+    "icon": "./assets/png_log.png",
     "userInterfaceStyle": "light",
     "newArchEnabled": true,
     "splash": {
-      "image": "./assets/splash-icon.png",
+      "image": "./assets/png_log.png",
       "resizeMode": "contain",
-      "backgroundColor": "#ffffff"
+      "backgroundColor": "#000000"
     },
+        "plugins": [
+      [
+        "expo-media-library",
+        {
+          "photosPermission": "Allow $(PRODUCT_NAME) to access your photos.",
+          "savePhotosPermission": "Allow $(PRODUCT_NAME) to save photos.",
+          "isAccessMediaLocationEnabled": true
+        }
+      ]
+    ],
     "ios": {
-      "supportsTablet": true
+      "supportsTablet": true,
+      "bundleIdentifier": "com.mumtaz666raza.noticeboard",
+        "infoPlist": {
+          "NSPhotoLibraryUsageDescription": "Allow MeroMoney to save notices to your photo gallery."
+        }
     },
     "android": {
       "adaptiveIcon": {
-        "foregroundImage": "./assets/adaptive-icon.png",
-        "backgroundColor": "#ffffff"
+        "foregroundImage": "./assets/png_log.png",
+        "backgroundColor": "#000000"
       },
       "edgeToEdgeEnabled": true,
-      "package": "com.mumtaz666raza.NoticeBoard"
+      "package": "com.mumtaz666raza.noticeboard",
+      "googleServicesFile": "./google-services.json",
+      "permissions": ["READ_EXTERNAL_STORAGE", "WRITE_EXTERNAL_STORAGE"]
     },
     "web": {
-      "favicon": "./assets/favicon.png"
+      "favicon": "./assets/png_log.png"
     },
     "runtimeVersion": {
       "policy": "appVersion"
     },
-    "updates": {
-      "url": "https://u.expo.dev/2c9da6b4-dc42-4850-aaf9-87a16936e5c6"
-    },
+    "plugins": [
+      "expo-web-browser"
+    ],
     "extra": {
       "eas": {
-        "projectId": "2c9da6b4-dc42-4850-aaf9-87a16936e5c6"
+        "projectId": "8c302c12-9db5-4156-be3f-9e39c20a0886"
       }
-    }
+    },
+    "owner": "technicalmaithili"
   }
 }

@@ -3,7 +3,8 @@ import { View, Text, StyleSheet, ScrollView, TouchableOpacity, Image, TextInput,
 import { useTheme } from '../../themes/ThemeContext';
 import { rw, rh, rf } from '../../constants/responsive';
 import { Ionicons } from '@expo/vector-icons';
-import { getProfile, updateLanguage, logout, getNotices } from '../../services';
+import * as ImagePicker from 'expo-image-picker';
+import { getProfile, updateLanguage, logout, getNotices, updateProfile, deleteProfilePicture, getImageUrl } from '../../services';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 
 const StudentProfileScreen = ({ navigation }) => {
@@ -14,6 +15,7 @@ const StudentProfileScreen = ({ navigation }) => {
     const [showNewPassword, setShowNewPassword] = useState(false);
     const [showConfirmPassword, setShowConfirmPassword] = useState(false);
     const [loading, setLoading] = useState(true);
+    const [uploadingImage, setUploadingImage] = useState(false);
 
     // Import themes for toggle
     const themes = { Dark: require('../../themes').Dark, Light: require('../../themes').Light };
@@ -41,7 +43,7 @@ const StudentProfileScreen = ({ navigation }) => {
         confirmPassword: '',
     });
 
-    // Statistics - Will be populated from API
+    // Statistics
     const [stats, setStats] = useState([
         { icon: 'notifications-outline', label: 'Active Notices', value: '0', color: '#FF6B35' },
         { icon: 'checkmark-circle-outline', label: 'Reacted', value: '0', color: '#00C853' },
@@ -81,7 +83,7 @@ const StudentProfileScreen = ({ navigation }) => {
                     phoneNumber: userData.phone_number || '',
                     dateOfBirth: userData.date_of_birth || '',
                     address: userData.address || '',
-                    profileImage: userData.profile_image || null,
+                    profileImage: getImageUrl(userData.profile_picture),
                     preferredLanguage: userData.preferred_language || 'english',
                 };
                 setStudentData(profileData);
@@ -101,7 +103,6 @@ const StudentProfileScreen = ({ navigation }) => {
             if (response.data.success) {
                 const noticesData = response.data.data.data || response.data.data;
                 
-                // Calculate stats from notices
                 const activeNotices = noticesData.length;
                 const reactedNotices = noticesData.filter(n => n.user_has_reacted).length;
                 const urgentNotices = noticesData.filter(n => 
@@ -144,51 +145,170 @@ const StudentProfileScreen = ({ navigation }) => {
         }
     };
 
- 
-// Replace the handleLogout function with this:
-const handleLogout = () => {
-    Alert.alert(
-        'Logout',
-        'Are you sure you want to logout?',
-        [
-            { text: 'Cancel', style: 'cancel' },
-            { 
-                text: 'Logout', 
-                onPress: async () => {
-                    try {
-                        // Call logout API
-                        await logout();
-                        
-                        // Clear all AsyncStorage data
-                        await AsyncStorage.clear();
-                        
-                        console.log('Logged out successfully - all data cleared');
-                        
-                        // Navigate to user selection
-                        navigation.replace("UserTypeSelection");
-                    } catch (error) {
-                        console.error('Logout error:', error);
-                        
-                        // Even if API fails, clear local data
-                        await AsyncStorage.clear();
-                        navigation.replace("UserTypeSelection");
-                    }
-                }, 
-                style: 'destructive' 
-            },
-        ],
-    );
-};
+    // ====== IMAGE UPLOAD FUNCTIONS ======
+    
+    const requestPermissions = async () => {
+        const { status: cameraStatus } = await ImagePicker.requestCameraPermissionsAsync();
+        const { status: galleryStatus } = await ImagePicker.requestMediaLibraryPermissionsAsync();
+        
+        if (cameraStatus !== 'granted' || galleryStatus !== 'granted') {
+            Alert.alert(
+                'Permissions Required',
+                'Please grant camera and gallery permissions to upload profile picture'
+            );
+            return false;
+        }
+        return true;
+    };
 
+    const pickImageFromGallery = async () => {
+        try {
+            const hasPermission = await requestPermissions();
+            if (!hasPermission) return;
+
+            const result = await ImagePicker.launchImageLibraryAsync({
+                mediaTypes: ImagePicker.MediaTypeOptions.Images,
+                allowsEditing: true,
+                aspect: [1, 1],
+                quality: 0.8,
+            });
+
+            if (!result.canceled && result.assets[0]) {
+                setEditForm({ ...editForm, profileImage: result.assets[0].uri });
+            }
+        } catch (error) {
+            console.error('Error picking image:', error);
+            Alert.alert('Error', 'Failed to pick image');
+        }
+    };
+
+    const takePhoto = async () => {
+        try {
+            const hasPermission = await requestPermissions();
+            if (!hasPermission) return;
+
+            const result = await ImagePicker.launchCameraAsync({
+                allowsEditing: true,
+                aspect: [1, 1],
+                quality: 0.8,
+            });
+
+            if (!result.canceled && result.assets[0]) {
+                setEditForm({ ...editForm, profileImage: result.assets[0].uri });
+            }
+        } catch (error) {
+            console.error('Error taking photo:', error);
+            Alert.alert('Error', 'Failed to take photo');
+        }
+    };
+
+    const showImagePickerOptions = () => {
+        Alert.alert(
+            'Change Profile Picture',
+            'Choose an option',
+            [
+                { text: 'Take Photo', onPress: takePhoto },
+                { text: 'Choose from Gallery', onPress: pickImageFromGallery },
+                { 
+                    text: 'Remove Photo', 
+                    onPress: handleRemoveProfilePicture,
+                    style: 'destructive'
+                },
+                { text: 'Cancel', style: 'cancel' }
+            ]
+        );
+    };
+
+    const handleRemoveProfilePicture = async () => {
+        Alert.alert(
+            'Remove Profile Picture',
+            'Are you sure you want to remove your profile picture?',
+            [
+                { text: 'Cancel', style: 'cancel' },
+                {
+                    text: 'Remove',
+                    style: 'destructive',
+                    onPress: async () => {
+                        try {
+                            setUploadingImage(true);
+                            await deleteProfilePicture();
+                            setStudentData({ ...studentData, profileImage: null });
+                            setEditForm({ ...editForm, profileImage: null });
+                            Alert.alert('Success', 'Profile picture removed successfully');
+                            await fetchProfile();
+                        } catch (error) {
+                            console.error('Error removing profile picture:', error);
+                            Alert.alert('Error', 'Failed to remove profile picture');
+                        } finally {
+                            setUploadingImage(false);
+                        }
+                    }
+                }
+            ]
+        );
+    };
+
+    // ====== PROFILE SAVE FUNCTION ======
+    
     const handleSaveProfile = async () => {
         try {
-            setStudentData({ ...editForm });
-            setEditModalVisible(false);
-            Alert.alert('Success', 'Profile updated successfully!');
+            setLoading(true);
+
+            const profileData = {
+                fullName: editForm.fullName,
+                email: editForm.email,
+                phoneNumber: editForm.phoneNumber,
+                dateOfBirth: editForm.dateOfBirth,
+                address: editForm.address,
+                semester: editForm.semester,
+                section: editForm.section,
+            };
+
+            // Only add profile image if it's a new image (starts with file://)
+            if (editForm.profileImage && editForm.profileImage.startsWith('file://')) {
+                profileData.profileImage = editForm.profileImage;
+            }
+
+            const response = await updateProfile(profileData);
+            
+            if (response.data.success) {
+                setStudentData({ ...editForm });
+                setEditModalVisible(false);
+                Alert.alert('Success', 'Profile updated successfully!');
+                await fetchProfile(); // Refresh profile data
+            }
         } catch (error) {
             console.error('Error updating profile:', error);
-            Alert.alert('Error', 'Failed to update profile');
+            Alert.alert('Error', error.response?.data?.message || 'Failed to update profile');
+        } finally {
+            setLoading(false);
         }
+    };
+
+    const handleLogout = () => {
+        Alert.alert(
+            'Logout',
+            'Are you sure you want to logout?',
+            [
+                { text: 'Cancel', style: 'cancel' },
+                { 
+                    text: 'Logout', 
+                    onPress: async () => {
+                        try {
+                            await logout();
+                            await AsyncStorage.clear();
+                            console.log('Logged out successfully - all data cleared');
+                            navigation.replace("UserTypeSelection");
+                        } catch (error) {
+                            console.error('Logout error:', error);
+                            await AsyncStorage.clear();
+                            navigation.replace("UserTypeSelection");
+                        }
+                    }, 
+                    style: 'destructive' 
+                },
+            ],
+        );
     };
 
     const handleLanguageChange = async (language) => {
@@ -236,7 +356,6 @@ const handleLogout = () => {
             <ScrollView showsVerticalScrollIndicator={false}>
                 {/* Header with Theme Toggle */}
                 <View style={[styles.header, { backgroundColor: theme.primary }]}>
-                    {/* Theme Toggle Icons in Top Right */}
                     <View style={styles.themeToggleContainer}>
                         <TouchableOpacity 
                             style={[
@@ -286,11 +405,9 @@ const handleLogout = () => {
                             )}
                         </View>
 
-                        {/* Name and USN */}
                         <Text style={[styles.profileName, { color: theme.text }]}>{studentData.fullName}</Text>
                         <Text style={[styles.profileUsn, { color: theme.subtext }]}>{studentData.usn}</Text>
                         
-                        {/* Department Badge */}
                         <View style={[styles.departmentBadge, { backgroundColor: theme.secondary }]}>
                             <Ionicons name="school-outline" size={rf(1.6)} color={theme.accent} />
                             <Text style={[styles.departmentText, { color: theme.text }]}>
@@ -300,7 +417,7 @@ const handleLogout = () => {
                     </View>
                 </View>
 
-                {/* Statistics - Dynamic from API */}
+                {/* Statistics */}
                 <View style={styles.statsContainer}>
                     {stats.map((stat, index) => (
                         <View 
@@ -395,6 +512,44 @@ const handleLogout = () => {
                         </View>
 
                         <ScrollView style={styles.modalBody} showsVerticalScrollIndicator={false}>
+                            {/* Profile Image Picker */}
+                            <View style={styles.profileImageSection}>
+                                <Text style={[styles.inputLabel, { color: theme.text }]}>Profile Picture</Text>
+                                <View style={styles.profileImagePickerContainer}>
+                                    <View style={styles.imageWrapper}>
+                                        {editForm.profileImage ? (
+                                            <Image 
+                                                source={{ uri: editForm.profileImage }} 
+                                                style={styles.profileImagePreview}
+                                            />
+                                        ) : (
+                                            <View style={[styles.profileImagePlaceholder, { backgroundColor: theme.secondary }]}>
+                                                <Text style={[styles.profileInitials, { color: theme.accent }]}>
+                                                    {editForm.fullName.split(' ').map(n => n[0]).join('').substring(0, 2).toUpperCase()}
+                                                </Text>
+                                            </View>
+                                        )}
+                                        
+                                        {/* Camera Icon Button Overlay */}
+                                        <TouchableOpacity 
+                                            style={[styles.cameraIconButton, { backgroundColor: theme.accent }]}
+                                            onPress={showImagePickerOptions}
+                                            disabled={uploadingImage}
+                                        >
+                                            {uploadingImage ? (
+                                                <ActivityIndicator size="small" color="#FFFFFF" />
+                                            ) : (
+                                                <Ionicons name="camera" size={rf(2)} color="#FFFFFF" />
+                                            )}
+                                        </TouchableOpacity>
+                                    </View>
+                                    
+                                    <Text style={[styles.uploadHint, { color: theme.subtext }]}>
+                                        Tap camera icon to change photo
+                                    </Text>
+                                </View>
+                            </View>
+
                             <InputField
                                 label="Full Name"
                                 value={editForm.fullName}
@@ -423,23 +578,20 @@ const handleLogout = () => {
                                 value={editForm.dateOfBirth}
                                 onChangeText={(text) => setEditForm({ ...editForm, dateOfBirth: text })}
                                 icon="calendar-outline"
-                                placeholder="DD-MM-YYYY"
-                                theme={theme}
-                            />
-                            <InputField
-                                label="Address"
-                                value={editForm.address}
-                                onChangeText={(text) => setEditForm({ ...editForm, address: text })}
-                                icon="location-outline"
-                                multiline
+                                placeholder="YYYY-MM-DD"
                                 theme={theme}
                             />
 
                             <TouchableOpacity 
                                 style={[styles.saveButton, { backgroundColor: theme.accent }]}
                                 onPress={handleSaveProfile}
+                                disabled={loading}
                             >
-                                <Text style={styles.saveButtonText}>Save Changes</Text>
+                                {loading ? (
+                                    <ActivityIndicator size="small" color="#FFFFFF" />
+                                ) : (
+                                    <Text style={styles.saveButtonText}>Save Changes</Text>
+                                )}
                             </TouchableOpacity>
                         </ScrollView>
                     </View>
@@ -502,7 +654,6 @@ const handleLogout = () => {
     );
 };
 
-// Components remain the same...
 const InfoRow = ({ icon, label, value, theme, isLast = false }) => (
     <View style={[styles.infoRow, !isLast && { borderBottomWidth: 1, borderBottomColor: theme.border }]}>
         <View style={styles.infoLeft}>
@@ -558,7 +709,6 @@ const PasswordInputField = ({ label, value, onChangeText, showPassword, setShowP
     </View>
 );
 
-// Styles remain exactly the same...
 const styles = StyleSheet.create({
     container: { flex: 1 },
     centerContent: { justifyContent: 'center', alignItems: 'center', gap: rh(2) },
@@ -596,7 +746,7 @@ const styles = StyleSheet.create({
     logoutButton: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', paddingVertical: rh(1.6), borderRadius: rw(2.5), gap: rw(2), shadowColor: '#000', shadowOffset: { width: 0, height: 1 }, shadowOpacity: 0.1, shadowRadius: 3, elevation: 2 },
     logoutButtonText: { fontSize: rf(1.5), fontWeight: '700', color: '#FF4444' },
     modalContainer: { flex: 1, backgroundColor: 'rgba(0, 0, 0, 0.5)', justifyContent: 'flex-end' },
-    modalContent: { height: '80%', borderTopLeftRadius: rw(5), borderTopRightRadius: rw(5) },
+    modalContent: { height: '85%', borderTopLeftRadius: rw(5), borderTopRightRadius: rw(5) },
     modalHeader: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', paddingHorizontal: rw(4), paddingVertical: rh(1.8), borderBottomWidth: 1 },
     modalTitle: { fontSize: rf(2), fontWeight: '700' },
     modalBody: { flex: 1, paddingHorizontal: rw(4), paddingTop: rh(2) },
@@ -608,6 +758,48 @@ const styles = StyleSheet.create({
     multilineInput: { minHeight: rh(8), textAlignVertical: 'top' },
     saveButton: { paddingVertical: rh(1.6), borderRadius: rw(2), alignItems: 'center', marginTop: rh(1), marginBottom: rh(3) },
     saveButtonText: { fontSize: rf(1.5), fontWeight: '700', color: '#FFFFFF' },
+    // Image Picker Styles
+    profileImageSection: {
+        marginBottom: rh(2.5),
+        alignItems: 'center',
+    },
+    profileImagePickerContainer: {
+        alignItems: 'center',
+        marginTop: rh(1),
+    },
+    imageWrapper: {
+        position: 'relative',
+        marginBottom: rh(1),
+    },
+    profileImagePreview: {
+        width: rw(30),
+        height: rw(30),
+        borderRadius: rw(15),
+        borderWidth: 3,
+        borderColor: '#E0E0E0',
+    },
+    cameraIconButton: {
+        position: 'absolute',
+        bottom: 0,
+        right: 0,
+        width: rw(10),
+        height: rw(10),
+        borderRadius: rw(5),
+        justifyContent: 'center',
+        alignItems: 'center',
+        borderWidth: 3,
+        borderColor: '#FFFFFF',
+        shadowColor: '#000',
+        shadowOffset: { width: 0, height: 2 },
+        shadowOpacity: 0.25,
+        shadowRadius: 3.84,
+        elevation: 5,
+    },
+    uploadHint: {
+        fontSize: rf(1.2),
+        textAlign: 'center',
+        marginTop: rh(0.5),
+    },
 });
 
 export default StudentProfileScreen;

@@ -3,32 +3,27 @@ import { View, Text, StyleSheet, ScrollView, TouchableOpacity, TextInput, Alert,
 import { useTheme } from '../../themes/ThemeContext';
 import { rw, rh, rf } from '../../constants/responsive';
 import { Ionicons } from '@expo/vector-icons';
-import { getMyNotices, getNotice, deleteNotice } from '../../services';
+import { getNotices, getNoticeById, deleteNotice } from '../../services';
 import NoticeDetailModal from '../../components/NoticeDetailModal';
+import * as FileSystem from 'expo-file-system';
+import * as MediaLibrary from 'expo-media-library';
 
 const LecturerNoticesScreen = ({ navigation, route }) => {
     const { theme } = useTheme();
     const [searchQuery, setSearchQuery] = useState('');
     const [filterStatus, setFilterStatus] = useState('all');
-    const [selectedNotice, setSelectedNotice] = useState(null);
-    const [showDetailModal, setShowDetailModal] = useState(false);
+    const [notices, setNotices] = useState([]);
     const [loading, setLoading] = useState(true);
     const [refreshing, setRefreshing] = useState(false);
-    const [notices, setNotices] = useState([]);
     const [detailLoading, setDetailLoading] = useState(false);
+    const [selectedNotice, setSelectedNotice] = useState(null);
+    const [showDetailModal, setShowDetailModal] = useState(false);
 
-    useEffect(() => {
-        fetchNotices();
-        
-        if (route.params?.filterStatus) {
-            setFilterStatus(route.params.filterStatus);
-        }
-    }, [route.params?.filterStatus]);
-
+    // Fetch Notices Function - using getNotices
     const fetchNotices = async () => {
         try {
             setLoading(true);
-            const response = await getMyNotices();
+            const response = await getNotices();
             
             if (response.data.success) {
                 const noticesData = response.data.data.data || response.data.data;
@@ -40,20 +35,29 @@ const LecturerNoticesScreen = ({ navigation, route }) => {
                     category: notice.category?.name || 'General',
                     criticality: notice.criticality || 'moderate',
                     date: new Date(notice.created_at).toLocaleDateString('en-GB'),
-                    expiryDate: notice.expiry_date ? new Date(notice.expiry_date).toLocaleDateString('en-GB') : 'N/A',
+                    expiryDate: notice.expiry_date 
+                        ? new Date(notice.expiry_date).toLocaleDateString('en-GB') 
+                        : 'N/A',
                     status: notice.status || 'pending',
                     semester: notice.target_semesters || [],
                     section: notice.target_sections || [],
                     language: notice.language || 'english',
                     reactions: notice.reaction_count || 0,
+                    viewCount: notice.view_count || 0,
+                    thumbsUpCount: notice.thumbs_up_count || 0,
+                    smileCount: notice.smile_count || 0,
                     hodComment: notice.hod_additional_info || null,
                     attachment: notice.file_path || null,
+                    noticeType: notice.notice_type || 'text',
+                    isEmergency: notice.is_emergency || false,
                 }));
                 
+                console.log('Formatted Notices:', formattedNotices);
                 setNotices(formattedNotices);
             }
         } catch (error) {
-            console.error('Error fetching my notices:', error);
+            console.error('Error fetching notices:', error);
+            Alert.alert('Error', 'Failed to fetch notices. Please try again.');
         } finally {
             setLoading(false);
         }
@@ -64,6 +68,14 @@ const LecturerNoticesScreen = ({ navigation, route }) => {
         await fetchNotices();
         setRefreshing(false);
     };
+
+    useEffect(() => {
+        fetchNotices();
+        
+        if (route.params?.filterStatus) {
+            setFilterStatus(route.params.filterStatus);
+        }
+    }, [route.params?.filterStatus]);
 
     const getCriticalityColor = (criticality) => {
         switch (criticality?.toLowerCase()) {
@@ -123,7 +135,7 @@ const LecturerNoticesScreen = ({ navigation, route }) => {
             setDetailLoading(true);
             setShowDetailModal(true);
             
-            const response = await getNotice(notice.id);
+            const response = await getNoticeById(notice.id);
             
             if (response.data.success) {
                 const detailedNotice = response.data.data;
@@ -134,14 +146,22 @@ const LecturerNoticesScreen = ({ navigation, route }) => {
                     category: detailedNotice.category?.name || 'General',
                     criticality: detailedNotice.criticality || 'moderate',
                     date: new Date(detailedNotice.created_at).toLocaleDateString('en-GB'),
-                    expiryDate: detailedNotice.expiry_date ? new Date(detailedNotice.expiry_date).toLocaleDateString('en-GB') : 'N/A',
+                    expiryDate: detailedNotice.expiry_date 
+                        ? new Date(detailedNotice.expiry_date).toLocaleDateString('en-GB') 
+                        : 'N/A',
                     status: detailedNotice.status || 'pending',
                     semester: detailedNotice.target_semesters || [],
                     section: detailedNotice.target_sections || [],
                     language: detailedNotice.language || 'english',
                     reactions: detailedNotice.reaction_count || 0,
+                    viewCount: detailedNotice.view_count || 0,
+                    thumbsUpCount: detailedNotice.thumbs_up_count || 0,
+                    smileCount: detailedNotice.smile_count || 0,
                     hodComment: detailedNotice.hod_additional_info || null,
                     attachment: detailedNotice.file_path || null,
+                    noticeType: detailedNotice.notice_type || 'text',
+                    file_name: detailedNotice.file_name || null,
+                    file_mime_type: detailedNotice.file_mime_type || null,
                 });
             } else {
                 setSelectedNotice(notice);
@@ -312,16 +332,39 @@ const LecturerNoticesScreen = ({ navigation, route }) => {
                                 {notice.content}
                             </Text>
 
+                            {notice.attachment && (
+                                <View style={[styles.attachmentBadge, { backgroundColor: theme.accent + '10' }]}>
+                                    <Ionicons name="attach" size={rf(1.3)} color={theme.accent} />
+                                    <Text style={[styles.attachmentText, { color: theme.accent }]}>
+                                        Has Attachment
+                                    </Text>
+                                </View>
+                            )}
+
                             <View style={styles.noticeFooter}>
                                 <View style={styles.dateContainer}>
                                     <Ionicons name="calendar-outline" size={rf(1.3)} color={theme.subtext} />
                                     <Text style={[styles.dateText, { color: theme.subtext }]}>{notice.date}</Text>
                                 </View>
-                                <View style={styles.reactionsContainer}>
-                                    <Ionicons name="thumbs-up-outline" size={rf(1.3)} color={theme.subtext} />
-                                    <Text style={[styles.reactionsText, { color: theme.subtext }]}>
-                                        {notice.reactions}
-                                    </Text>
+                                <View style={styles.statsContainer}>
+                                    <View style={[styles.statItem, { backgroundColor: theme.background }]}>
+                                        <Ionicons name="eye-outline" size={rf(1.3)} color={theme.subtext} />
+                                        <Text style={[styles.statText, { color: theme.subtext }]}>
+                                            {notice.viewCount}
+                                        </Text>
+                                    </View>
+                                    <View style={[styles.statItem, { backgroundColor: theme.background }]}>
+                                        <Ionicons name="thumbs-up-outline" size={rf(1.3)} color={theme.subtext} />
+                                        <Text style={[styles.statText, { color: theme.subtext }]}>
+                                            {notice.thumbsUpCount}
+                                        </Text>
+                                    </View>
+                                    <View style={[styles.statItem, { backgroundColor: theme.background }]}>
+                                        <Ionicons name="happy-outline" size={rf(1.3)} color={theme.subtext} />
+                                        <Text style={[styles.statText, { color: theme.subtext }]}>
+                                            {notice.smileCount}
+                                        </Text>
+                                    </View>
                                 </View>
                             </View>
 
@@ -348,6 +391,8 @@ const LecturerNoticesScreen = ({ navigation, route }) => {
                 getStatusIcon={getStatusIcon}
                 onEdit={handleEditNotice}
                 onDelete={handleDeleteNotice}
+                showReactions={true}
+                showAttachment={true}
             />
         </View>
     );
@@ -418,11 +463,41 @@ const styles = StyleSheet.create({
     statusBadge: { flexDirection: 'row', alignItems: 'center', paddingHorizontal: rw(2), paddingVertical: rh(0.4), borderRadius: rw(1), gap: rw(1) },
     statusText: { fontSize: rf(1), fontWeight: '700' },
     noticeContent: { fontSize: rf(1.3), lineHeight: rf(1.9), marginBottom: rh(1.2) },
-    noticeFooter: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
-    dateContainer: { flexDirection: 'row', alignItems: 'center', gap: rw(1) },
-    dateText: { fontSize: rf(1.2) },
-    reactionsContainer: { flexDirection: 'row', alignItems: 'center', gap: rw(1) },
-    reactionsText: { fontSize: rf(1.2), fontWeight: '600' },
+    noticeFooter: { 
+        flexDirection: 'row', 
+        justifyContent: 'space-between', 
+        alignItems: 'center',
+        marginTop: rh(0.5),
+    },
+    dateContainer: { 
+        flexDirection: 'row', 
+        alignItems: 'center', 
+        gap: rw(1.5),
+        flex: 1,
+    },
+    dateText: { 
+        fontSize: rf(1.2),
+        fontWeight: '500',
+    },
+    statsContainer: { 
+        flexDirection: 'row', 
+        alignItems: 'center', 
+        gap: rw(2),
+    },
+    statItem: { 
+        flexDirection: 'row', 
+        alignItems: 'center', 
+        gap: rw(0.8),
+        paddingHorizontal: rw(1.5),
+        paddingVertical: rh(0.3),
+        borderRadius: rw(1.5),
+    },
+    statText: { 
+        fontSize: rf(1.15), 
+        fontWeight: '600',
+        minWidth: rw(3.5),
+        textAlign: 'center',
+    },
     expiredBadge: {
         flexDirection: 'row',
         alignItems: 'center',
@@ -435,6 +510,20 @@ const styles = StyleSheet.create({
     },
     expiredText: {
         fontSize: rf(1),
+        fontWeight: '600',
+    },
+    attachmentBadge: {
+        flexDirection: 'row',
+        alignItems: 'center',
+        alignSelf: 'flex-start',
+        paddingHorizontal: rw(2),
+        paddingVertical: rh(0.5),
+        borderRadius: rw(1),
+        gap: rw(1),
+        marginBottom: rh(1),
+    },
+    attachmentText: {
+        fontSize: rf(1.1),
         fontWeight: '600',
     },
 });

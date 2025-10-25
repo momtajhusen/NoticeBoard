@@ -1,31 +1,40 @@
-// =======================
 // services/reactions.js
-// =======================
 import apiClient from './apiClient';
 
-/* =======================
-   NOTICE REACTIONS
-======================= */
-
+// React to a notice
 export const reactToNotice = async (noticeId, reactionType) => {
   console.log("📤 [API] reactToNotice:", { noticeId, reactionType });
   try {
-    const res = await apiClient.post(`/student/notices/${noticeId}/react`, { reaction: reactionType });
-    console.log("✅ [API] reactToNotice success:", res.data);
-    return res;
-  } catch (error) {
-    console.error("❌ [API] reactToNotice failed:", {
-      url: `/student/notices/${noticeId}/react`,
-      error: error.response?.data || error.message,
+    const res = await apiClient.post(`/student/notices/${noticeId}/react`, {
+      reaction_type: reactionType, // Laravel expects 'reaction_type'
     });
+    console.log("✅ [API] reactToNotice success:", res.data);
+    return res.data;
+  } catch (error) {
+    console.error("❌ [API] reactToNotice failed:", error.response?.data || error.message);
     throw error;
   }
 };
 
-export const removeReaction = (noticeId) => {
-  return apiClient.delete(`/student/notices/${noticeId}/react`);
+// Remove a reaction
+export const removeReaction = async (noticeId) => {
+  try {
+    const res = await apiClient.delete(`/student/notices/${noticeId}/react`);
+    console.log("✅ [API] removeReaction success:", res.data);
+    return res.data;
+  } catch (error) {
+    console.error("❌ [API] removeReaction failed:", error.response?.data || error.message);
+    throw error;
+  }
 };
 
-export const getNoticeReactions = (noticeId) => {
-  return apiClient.get(`/student/notices/${noticeId}/reactions`);
+// Get reactions for a notice
+export const getNoticeReactions = async (noticeId) => {
+  try {
+    const res = await apiClient.get(`/student/notices/${noticeId}/reactions`);
+    return res.data;
+  } catch (error) {
+    console.error("❌ [API] getNoticeReactions failed:", error.response?.data || error.message);
+    throw error;
+  }
 };

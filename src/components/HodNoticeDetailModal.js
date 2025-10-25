@@ -4,7 +4,7 @@ import { useTheme } from '../themes/ThemeContext';
 import { rw, rh, rf } from '../constants/responsive';
 import { Ionicons } from '@expo/vector-icons';
 import { getNotice, approveNotice, rejectNotice } from '../services';
-import FileViewer from './FileViewer';
+import AttachmentCard from './AttachmentCard';
 
 const HodNoticeDetailModal = ({
     visible,
@@ -18,10 +18,6 @@ const HodNoticeDetailModal = ({
     const [notice, setNotice] = useState(null);
     const [additionalInfo, setAdditionalInfo] = useState('');
     const [rejectionReason, setRejectionReason] = useState('');
-    
-    // File viewer states
-    const [fileViewerVisible, setFileViewerVisible] = useState(false);
-    const [selectedFile, setSelectedFile] = useState(null);
 
     useEffect(() => {
         if (visible && noticeId) {
@@ -45,7 +41,7 @@ const HodNoticeDetailModal = ({
                     lecturer: detailedNotice.creator?.full_name || 'Unknown',
                     category: detailedNotice.category?.name || 'General',
                     criticality: detailedNotice.criticality || 'medium',
-                    status: detailedNotice.status || 'pending', // Add status
+                    status: detailedNotice.status || 'pending',
                     submittedAt: new Date(detailedNotice.created_at).toLocaleString('en-GB', {
                         day: '2-digit',
                         month: '2-digit',
@@ -60,10 +56,17 @@ const HodNoticeDetailModal = ({
                     language: detailedNotice.language || 'English',
                     hodComment: detailedNotice.hod_additional_info || null,
                     rejectionReason: detailedNotice.rejection_reason || null,
-                    // File information
-                    fileUrl: detailedNotice.file_url,
-                    fileName: detailedNotice.file_name,
-                    fileType: detailedNotice.notice_type || 'text',
+                    // Attachment information
+                    attachment: detailedNotice.file_path || null,
+                    fileName: detailedNotice.file_name || null,
+                    noticeType: detailedNotice.notice_type || 'text',
+                    fileMimeType: detailedNotice.file_mime_type || null,
+                    // Reaction counts
+                    viewCount: detailedNotice.view_count || 0,
+                    thumbsUpCount: detailedNotice.thumbs_up_count || 0,
+                    smileCount: detailedNotice.smile_count || 0,
+                    reactionCount: detailedNotice.reaction_count || 0,
+                    isEmergency: detailedNotice.is_emergency || false,
                 });
             }
         } catch (error) {
@@ -71,17 +74,6 @@ const HodNoticeDetailModal = ({
             Alert.alert('Error', 'Failed to load notice details');
         } finally {
             setLoading(false);
-        }
-    };
-
-    const handleViewFile = () => {
-        if (notice?.fileUrl) {
-            setSelectedFile({
-                url: notice.fileUrl,
-                name: notice.fileName || 'Attachment',
-                type: notice.fileType
-            });
-            setFileViewerVisible(true);
         }
     };
 
@@ -172,18 +164,6 @@ const HodNoticeDetailModal = ({
         );
     };
 
-    const getFileIcon = (type) => {
-        switch (type?.toLowerCase()) {
-            case 'image': return 'image';
-            case 'video': return 'videocam';
-            case 'pdf': return 'document-text';
-            case 'audio': return 'musical-notes';
-            case 'csv':
-            case 'text': return 'document';
-            default: return 'document-attach';
-        }
-    };
-
     const getCriticalityColor = (criticality) => {
         switch (criticality?.toLowerCase()) {
             case 'high': return '#FF4444';
@@ -191,6 +171,16 @@ const HodNoticeDetailModal = ({
             case 'moderate': return '#FFB800';
             case 'low': return '#00C853';
             default: return theme.subtext;
+        }
+    };
+
+    const getCriticalityLabel = (criticality) => {
+        switch (criticality?.toLowerCase()) {
+            case 'high': return 'Urgent';
+            case 'medium':
+            case 'moderate': return 'Moderate';
+            case 'low': return 'Normal';
+            default: return 'Normal';
         }
     };
 
@@ -203,31 +193,38 @@ const HodNoticeDetailModal = ({
         }
     };
 
-    // Check if notice can be approved/rejected (only pending notices)
     const canModify = notice && notice.status?.toLowerCase() === 'pending';
 
     return (
-        <>
-            <Modal visible={visible} animationType="slide" transparent={true} onRequestClose={onClose}>
-                <View style={styles.modalOverlay}>
-                    <View style={[styles.modalContent, { backgroundColor: theme.background }]}>
-                        <View style={[styles.modalHeader, { borderBottomColor: theme.border }]}>
-                            <Text style={[styles.modalTitle, { color: theme.text }]}>Notice Details</Text>
-                            <TouchableOpacity onPress={onClose}>
-                                <Ionicons name="close" size={rf(2.5)} color={theme.text} />
-                            </TouchableOpacity>
-                        </View>
+        <Modal visible={visible} animationType="slide" transparent={true} onRequestClose={onClose}>
+            <View style={styles.modalOverlay}>
+                <View style={[styles.modalContent, { backgroundColor: theme.background }]}>
+                    <View style={[styles.modalHeader, { borderBottomColor: theme.border }]}>
+                        <Text style={[styles.modalTitle, { color: theme.text }]}>Notice Details</Text>
+                        <TouchableOpacity onPress={onClose}>
+                            <Ionicons name="close" size={rf(2.5)} color={theme.text} />
+                        </TouchableOpacity>
+                    </View>
 
-                        {loading ? (
-                            <View style={styles.modalLoading}>
-                                <ActivityIndicator size="large" color={theme.accent} />
-                                <Text style={[styles.loadingText, { color: theme.subtext }]}>Loading details...</Text>
-                            </View>
-                        ) : (
-                            <ScrollView style={styles.modalBody} showsVerticalScrollIndicator={false}>
-                                {notice && (
-                                    <>
-                                        {/* Status Badge */}
+                    {loading ? (
+                        <View style={styles.modalLoading}>
+                            <ActivityIndicator size="large" color={theme.accent} />
+                            <Text style={[styles.loadingText, { color: theme.subtext }]}>Loading details...</Text>
+                        </View>
+                    ) : (
+                        <ScrollView style={styles.modalBody} showsVerticalScrollIndicator={false}>
+                            {notice && (
+                                <>
+                                    {/* Emergency Banner */}
+                                    {notice.isEmergency && (
+                                        <View style={styles.emergencyBanner}>
+                                            <Ionicons name="warning" size={rf(1.8)} color="#FFFFFF" />
+                                            <Text style={styles.emergencyText}>EMERGENCY NOTICE</Text>
+                                        </View>
+                                    )}
+
+                                    {/* Status & Criticality Badges */}
+                                    <View style={styles.badgesContainer}>
                                         <View style={[styles.statusBadge, { 
                                             backgroundColor: getStatusColor(notice.status) + '20' 
                                         }]}>
@@ -238,203 +235,251 @@ const HodNoticeDetailModal = ({
                                             </Text>
                                         </View>
 
-                                        <Text style={[styles.modalNoticeTitle, { color: theme.text }]}>
-                                            {notice.title}
-                                        </Text>
-
-                                        <View style={[styles.modalInfoCard, { backgroundColor: theme.secondary, borderColor: theme.border }]}>
-                                            <View style={styles.modalInfoRow}>
-                                                <Text style={[styles.modalLabel, { color: theme.subtext }]}>Lecturer:</Text>
-                                                <Text style={[styles.modalValue, { color: theme.text }]}>{notice.lecturer}</Text>
-                                            </View>
-                                            <View style={styles.modalInfoRow}>
-                                                <Text style={[styles.modalLabel, { color: theme.subtext }]}>Category:</Text>
-                                                <Text style={[styles.modalValue, { color: theme.text }]}>{notice.category}</Text>
-                                            </View>
-                                            <View style={styles.modalInfoRow}>
-                                                <Text style={[styles.modalLabel, { color: theme.subtext }]}>Criticality:</Text>
-                                                <View style={[styles.criticalityBadge, { 
-                                                    backgroundColor: getCriticalityColor(notice.criticality) + '20' 
-                                                }]}>
-                                                    <Text style={[styles.criticalityText, { 
-                                                        color: getCriticalityColor(notice.criticality) 
-                                                    }]}>
-                                                        {notice.criticality.toUpperCase()}
-                                                    </Text>
-                                                </View>
-                                            </View>
-                                            <View style={styles.modalInfoRow}>
-                                                <Text style={[styles.modalLabel, { color: theme.subtext }]}>Target:</Text>
-                                                <Text style={[styles.modalValue, { color: theme.text }]} numberOfLines={1}>
-                                                    Sem {notice.semester} • Sec {notice.section}
-                                                </Text>
-                                            </View>
-                                            <View style={styles.modalInfoRow}>
-                                                <Text style={[styles.modalLabel, { color: theme.subtext }]}>Expiry:</Text>
-                                                <Text style={[styles.modalValue, { color: theme.text }]}>{notice.expiryDate}</Text>
-                                            </View>
-                                            <View style={styles.modalInfoRow}>
-                                                <Text style={[styles.modalLabel, { color: theme.subtext }]}>Language:</Text>
-                                                <Text style={[styles.modalValue, { color: theme.text }]}>{notice.language}</Text>
-                                            </View>
+                                        <View style={[styles.categoryBadge, { backgroundColor: theme.accent + '20' }]}>
+                                            <Text style={[styles.categoryLabel, { color: theme.accent }]}>
+                                                {notice.category}
+                                            </Text>
                                         </View>
 
-                                        <Text style={[styles.modalSectionTitle, { color: theme.text }]}>Content</Text>
-                                        <Text style={[styles.modalContentText, { color: theme.text }]}>
-                                            {notice.content}
+                                        <View style={[styles.criticalityBadge, { 
+                                            backgroundColor: getCriticalityColor(notice.criticality) + '20' 
+                                        }]}>
+                                            <View style={[styles.criticalityDot, { 
+                                                backgroundColor: getCriticalityColor(notice.criticality) 
+                                            }]} />
+                                            <Text style={[styles.criticalityText, { 
+                                                color: getCriticalityColor(notice.criticality) 
+                                            }]}>
+                                                {getCriticalityLabel(notice.criticality)}
+                                            </Text>
+                                        </View>
+                                    </View>
+
+                                    {/* Title */}
+                                    <Text style={[styles.modalNoticeTitle, { color: theme.text }]}>
+                                        {notice.title}
+                                    </Text>
+
+                                    {/* Content */}
+                                    <Text style={[styles.modalContentText, { color: theme.text }]}>
+                                        {notice.content}
+                                    </Text>
+
+                                    {/* Attachment */}
+                                    {notice.attachment && (
+                                        <AttachmentCard
+                                            attachment={notice.attachment}
+                                            fileName={notice.fileName}
+                                            noticeType={notice.noticeType}
+                                            fileMimeType={notice.fileMimeType}
+                                            theme={theme}
+                                        />
+                                    )}
+
+                                    {/* Reactions Section (Read-only) */}
+                                    <View style={[styles.reactionsSection, { backgroundColor: theme.secondary }]}>
+                                        <Text style={[styles.sectionTitle, { color: theme.text }]}>
+                                            Student Engagement
                                         </Text>
+                                        <View style={styles.statsRow}>
+                                            <View style={styles.statBox}>
+                                                <Ionicons name="eye-outline" size={rf(2.5)} color={theme.accent} />
+                                                <Text style={[styles.statValue, { color: theme.text }]}>
+                                                    {notice.viewCount}
+                                                </Text>
+                                                <Text style={[styles.statLabel, { color: theme.subtext }]}>Views</Text>
+                                            </View>
+                                            <View style={[styles.statDivider, { backgroundColor: theme.border }]} />
+                                            <View style={styles.statBox}>
+                                                <Ionicons name="thumbs-up-outline" size={rf(2.5)} color={theme.accent} />
+                                                <Text style={[styles.statValue, { color: theme.text }]}>
+                                                    {notice.thumbsUpCount}
+                                                </Text>
+                                                <Text style={[styles.statLabel, { color: theme.subtext }]}>Likes</Text>
+                                            </View>
+                                            <View style={[styles.statDivider, { backgroundColor: theme.border }]} />
+                                            <View style={styles.statBox}>
+                                                <Ionicons name="happy-outline" size={rf(2.5)} color="#FFB800" />
+                                                <Text style={[styles.statValue, { color: theme.text }]}>
+                                                    {notice.smileCount}
+                                                </Text>
+                                                <Text style={[styles.statLabel, { color: theme.subtext }]}>Smiles</Text>
+                                            </View>
+                                        </View>
+                                    </View>
 
-                                        {notice.fileUrl && notice.fileType !== 'text' && (
-                                            <>
-                                                <Text style={[styles.modalSectionTitle, { color: theme.text }]}>Attachment</Text>
-                                                <TouchableOpacity
-                                                    style={[styles.attachmentCard, { 
-                                                        backgroundColor: theme.secondary, 
-                                                        borderColor: theme.border 
-                                                    }]}
-                                                    onPress={handleViewFile}
-                                                >
-                                                    <View style={[styles.fileIconContainer, { backgroundColor: theme.accent + '20' }]}>
-                                                        <Ionicons 
-                                                            name={getFileIcon(notice.fileType)} 
-                                                            size={rf(3)} 
-                                                            color={theme.accent} 
-                                                        />
-                                                    </View>
-                                                    <View style={styles.fileInfo}>
-                                                        <Text style={[styles.fileName, { color: theme.text }]} numberOfLines={1}>
-                                                            {notice.fileName || 'Attachment'}
-                                                        </Text>
-                                                        <Text style={[styles.fileType, { color: theme.subtext }]}>
-                                                            {notice.fileType?.toUpperCase()} File
-                                                        </Text>
-                                                    </View>
-                                                    <Ionicons name="eye-outline" size={rf(2.5)} color={theme.accent} />
-                                                </TouchableOpacity>
-                                            </>
-                                        )}
+                                    {/* Notice Information */}
+                                    <View style={[styles.infoCard, { backgroundColor: theme.secondary, borderColor: theme.border }]}>
+                                        <Text style={[styles.sectionTitle, { color: theme.text, marginBottom: rh(1.5) }]}>
+                                            Notice Information
+                                        </Text>
+                                        <InfoRow 
+                                            icon="person" 
+                                            label="Created By" 
+                                            value={notice.lecturer} 
+                                            theme={theme} 
+                                        />
+                                        <InfoRow 
+                                            icon="school" 
+                                            label="Target Audience" 
+                                            value={`Sem ${notice.semester} • Sec ${notice.section}`} 
+                                            theme={theme} 
+                                        />
+                                        <InfoRow 
+                                            icon="calendar" 
+                                            label="Expiry Date" 
+                                            value={notice.expiryDate} 
+                                            theme={theme} 
+                                        />
+                                        <InfoRow 
+                                            icon="time" 
+                                            label="Submitted At" 
+                                            value={notice.submittedAt} 
+                                            theme={theme} 
+                                        />
+                                        <InfoRow 
+                                            icon="language" 
+                                            label="Language" 
+                                            value={notice.language} 
+                                            theme={theme} 
+                                            isLast
+                                        />
+                                    </View>
 
-                                        {/* Show HOD Comment if exists */}
-                                        {notice.hodComment && (
-                                            <>
-                                                <Text style={[styles.modalSectionTitle, { color: theme.text }]}>HOD Comment</Text>
-                                                <View style={[styles.commentBox, { 
-                                                    backgroundColor: theme.secondary, 
-                                                    borderColor: theme.border 
-                                                }]}>
-                                                    <Text style={[styles.commentText, { color: theme.text }]}>
-                                                        {notice.hodComment}
-                                                    </Text>
-                                                </View>
-                                            </>
-                                        )}
+                                    {/* HOD Comment */}
+                                    {notice.hodComment && (
+                                        <View style={[styles.commentBox, { 
+                                            backgroundColor: theme.secondary, 
+                                            borderColor: theme.border 
+                                        }]}>
+                                            <View style={styles.commentHeader}>
+                                                <Ionicons name="chatbubble-outline" size={rf(1.8)} color={theme.accent} />
+                                                <Text style={[styles.commentTitle, { color: theme.text }]}>
+                                                    HOD Comment
+                                                </Text>
+                                            </View>
+                                            <Text style={[styles.commentText, { color: theme.text }]}>
+                                                {notice.hodComment}
+                                            </Text>
+                                        </View>
+                                    )}
 
-                                        {/* Show Rejection Reason if rejected */}
-                                        {notice.rejectionReason && (
-                                            <>
-                                                <Text style={[styles.modalSectionTitle, { color: '#FF4444' }]}>Rejection Reason</Text>
-                                                <View style={[styles.commentBox, { 
-                                                    backgroundColor: '#FF444420', 
-                                                    borderColor: '#FF4444' 
-                                                }]}>
-                                                    <Text style={[styles.commentText, { color: theme.text }]}>
-                                                        {notice.rejectionReason}
-                                                    </Text>
-                                                </View>
-                                            </>
-                                        )}
+                                    {/* Rejection Reason */}
+                                    {notice.rejectionReason && (
+                                        <View style={[styles.commentBox, { 
+                                            backgroundColor: '#FF444420', 
+                                            borderColor: '#FF4444' 
+                                        }]}>
+                                            <View style={styles.commentHeader}>
+                                                <Ionicons name="alert-circle" size={rf(1.8)} color="#FF4444" />
+                                                <Text style={[styles.commentTitle, { color: '#FF4444' }]}>
+                                                    Rejection Reason
+                                                </Text>
+                                            </View>
+                                            <Text style={[styles.commentText, { color: theme.text }]}>
+                                                {notice.rejectionReason}
+                                            </Text>
+                                        </View>
+                                    )}
 
-                                        {/* Only show input fields for pending notices */}
-                                        {canModify && (
-                                            <>
-                                                <Text style={[styles.modalSectionTitle, { color: theme.text }]}>Add Comment (Optional)</Text>
-                                                <TextInput
-                                                    style={[styles.textArea, { 
-                                                        backgroundColor: theme.secondary,
-                                                        borderColor: theme.border,
-                                                        color: theme.text 
-                                                    }]}
-                                                    placeholder="Add any additional information..."
-                                                    placeholderTextColor={theme.subtext}
-                                                    multiline
-                                                    numberOfLines={4}
-                                                    value={additionalInfo}
-                                                    onChangeText={setAdditionalInfo}
-                                                    editable={!submitting}
-                                                />
+                                    {/* Action Input Fields (Only for pending notices) */}
+                                    {canModify && (
+                                        <>
+                                            <Text style={[styles.inputLabel, { color: theme.text }]}>
+                                                Add Comment (Optional)
+                                            </Text>
+                                            <TextInput
+                                                style={[styles.textArea, { 
+                                                    backgroundColor: theme.secondary,
+                                                    borderColor: theme.border,
+                                                    color: theme.text 
+                                                }]}
+                                                placeholder="Add any additional information..."
+                                                placeholderTextColor={theme.subtext}
+                                                multiline
+                                                numberOfLines={4}
+                                                value={additionalInfo}
+                                                onChangeText={setAdditionalInfo}
+                                                editable={!submitting}
+                                            />
 
-                                                <Text style={[styles.modalSectionTitle, { color: theme.text }]}>Rejection Reason (Required if rejecting)</Text>
-                                                <TextInput
-                                                    style={[styles.textArea, { 
-                                                        backgroundColor: theme.secondary,
-                                                        borderColor: theme.border,
-                                                        color: theme.text 
-                                                    }]}
-                                                    placeholder="Provide reason for rejection..."
-                                                    placeholderTextColor={theme.subtext}
-                                                    multiline
-                                                    numberOfLines={4}
-                                                    value={rejectionReason}
-                                                    onChangeText={setRejectionReason}
-                                                    editable={!submitting}
-                                                />
-                                            </>
-                                        )}
+                                            <Text style={[styles.inputLabel, { color: theme.text }]}>
+                                                Rejection Reason (Required if rejecting)
+                                            </Text>
+                                            <TextInput
+                                                style={[styles.textArea, { 
+                                                    backgroundColor: theme.secondary,
+                                                    borderColor: theme.border,
+                                                    color: theme.text 
+                                                }]}
+                                                placeholder="Provide reason for rejection..."
+                                                placeholderTextColor={theme.subtext}
+                                                multiline
+                                                numberOfLines={4}
+                                                value={rejectionReason}
+                                                onChangeText={setRejectionReason}
+                                                editable={!submitting}
+                                            />
+                                        </>
+                                    )}
+
+                                    <View style={{ height: rh(2) }} />
+                                </>
+                            )}
+                        </ScrollView>
+                    )}
+
+                    {/* Action Buttons (Only for pending notices) */}
+                    {canModify && (
+                        <View style={[styles.modalFooter, { borderTopColor: theme.border }]}>
+                            <TouchableOpacity 
+                                style={[styles.modalButton, styles.rejectBtn, submitting && styles.disabledBtn]}
+                                onPress={handleReject}
+                                disabled={submitting}
+                            >
+                                {submitting ? (
+                                    <ActivityIndicator color="#FFFFFF" size="small" />
+                                ) : (
+                                    <>
+                                        <Ionicons name="close" size={rf(2)} color="#FFFFFF" />
+                                        <Text style={styles.rejectBtnText}>Reject</Text>
                                     </>
                                 )}
-                            </ScrollView>
-                        )}
-
-                        {/* Only show action buttons for pending notices */}
-                        {canModify && (
-                            <View style={[styles.modalFooter, { borderTopColor: theme.border }]}>
-                                <TouchableOpacity 
-                                    style={[styles.modalButton, styles.rejectBtn, submitting && styles.disabledBtn]}
-                                    onPress={handleReject}
-                                    disabled={submitting}
-                                >
-                                    {submitting ? (
-                                        <ActivityIndicator color="#FFFFFF" size="small" />
-                                    ) : (
-                                        <>
-                                            <Ionicons name="close" size={rf(2)} color="#FFFFFF" />
-                                            <Text style={styles.rejectBtnText}>Reject</Text>
-                                        </>
-                                    )}
-                                </TouchableOpacity>
-                                <TouchableOpacity 
-                                    style={[styles.modalButton, styles.approveBtn, submitting && styles.disabledBtn]}
-                                    onPress={handleApprove}
-                                    disabled={submitting}
-                                >
-                                    {submitting ? (
-                                        <ActivityIndicator color="#FFFFFF" size="small" />
-                                    ) : (
-                                        <>
-                                            <Ionicons name="checkmark" size={rf(2)} color="#FFFFFF" />
-                                            <Text style={styles.approveBtnText}>Approve</Text>
-                                        </>
-                                    )}
-                                </TouchableOpacity>
-                            </View>
-                        )}
-                    </View>
+                            </TouchableOpacity>
+                            <TouchableOpacity 
+                                style={[styles.modalButton, styles.approveBtn, submitting && styles.disabledBtn]}
+                                onPress={handleApprove}
+                                disabled={submitting}
+                            >
+                                {submitting ? (
+                                    <ActivityIndicator color="#FFFFFF" size="small" />
+                                ) : (
+                                    <>
+                                        <Ionicons name="checkmark" size={rf(2)} color="#FFFFFF" />
+                                        <Text style={styles.approveBtnText}>Approve</Text>
+                                    </>
+                                )}
+                            </TouchableOpacity>
+                        </View>
+                    )}
                 </View>
-            </Modal>
-
-            <FileViewer
-                visible={fileViewerVisible}
-                fileUrl={selectedFile?.url}
-                fileType={selectedFile?.type}
-                fileName={selectedFile?.name}
-                onClose={() => {
-                    setFileViewerVisible(false);
-                    setSelectedFile(null);
-                }}
-            />
-        </>
+            </View>
+        </Modal>
     );
 };
+
+const InfoRow = ({ icon, label, value, theme, isLast = false }) => (
+    <View style={[
+        styles.infoRow,
+        !isLast && { borderBottomWidth: 1, borderBottomColor: theme.border }
+    ]}>
+        <Ionicons name={icon} size={rf(2)} color={theme.subtext} />
+        <View style={styles.infoContent}>
+            <Text style={[styles.infoLabel, { color: theme.subtext }]}>{label}</Text>
+            <Text style={[styles.infoValue, { color: theme.text }]}>{value}</Text>
+        </View>
+    </View>
+);
 
 const styles = StyleSheet.create({
     modalOverlay: { flex: 1, backgroundColor: 'rgba(0,0,0,0.5)', justifyContent: 'flex-end' },
@@ -444,35 +489,35 @@ const styles = StyleSheet.create({
     modalLoading: { flex: 1, justifyContent: 'center', alignItems: 'center' },
     loadingText: { fontSize: rf(1.6), fontWeight: '500', marginTop: rh(1) },
     modalBody: { flex: 1, paddingHorizontal: rw(4), paddingVertical: rh(2) },
-    statusBadge: {
-        alignSelf: 'flex-start',
-        paddingHorizontal: rw(3),
-        paddingVertical: rh(0.8),
-        borderRadius: rw(2),
-        marginBottom: rh(1.5),
-    },
+    emergencyBanner: { flexDirection: 'row', alignItems: 'center', backgroundColor: '#FF4444', paddingHorizontal: rw(3), paddingVertical: rh(1), borderRadius: rw(2), marginBottom: rh(2), alignSelf: 'flex-start' },
+    emergencyText: { color: '#FFFFFF', fontSize: rf(1.4), fontWeight: '700', letterSpacing: 0.5, marginLeft: rw(2) },
+    badgesContainer: { flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', gap: rw(2), marginBottom: rh(2) },
+    statusBadge: { paddingHorizontal: rw(3), paddingVertical: rh(0.8), borderRadius: rw(2) },
     statusText: { fontSize: rf(1.3), fontWeight: '700' },
-    modalNoticeTitle: { fontSize: rf(2), fontWeight: '700', marginBottom: rh(2) },
-    modalInfoCard: { padding: rw(4), borderRadius: rw(3), borderWidth: 1, marginBottom: rh(2), gap: rh(1.5) },
-    modalInfoRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
-    modalLabel: { fontSize: rf(1.5), fontWeight: '600' },
-    modalValue: { fontSize: rf(1.5), fontWeight: '500', flex: 1, textAlign: 'right' },
-    criticalityBadge: { flexDirection: 'row', alignItems: 'center', gap: rw(1), paddingHorizontal: rw(2), paddingVertical: rh(0.5), borderRadius: rw(1.5) },
+    categoryBadge: { paddingHorizontal: rw(3), paddingVertical: rh(0.6), borderRadius: rw(1.5) },
+    categoryLabel: { fontSize: rf(1.2), fontWeight: '700' },
+    criticalityBadge: { flexDirection: 'row', alignItems: 'center', paddingHorizontal: rw(2), paddingVertical: rh(0.6), borderRadius: rw(1.5) },
+    criticalityDot: { width: rw(2), height: rw(2), borderRadius: rw(1), marginRight: rw(1.5) },
     criticalityText: { fontSize: rf(1.2), fontWeight: '600' },
-    modalSectionTitle: { fontSize: rf(1.8), fontWeight: '700', marginTop: rh(2), marginBottom: rh(1) },
+    modalNoticeTitle: { fontSize: rf(2.2), fontWeight: '700', lineHeight: rf(2.8), marginBottom: rh(2) },
     modalContentText: { fontSize: rf(1.6), lineHeight: rf(2.4), marginBottom: rh(2) },
-    attachmentCard: { flexDirection: 'row', alignItems: 'center', padding: rw(3), borderRadius: rw(2.5), borderWidth: 1, marginBottom: rh(2), gap: rw(3) },
-    fileIconContainer: { width: rw(14), height: rw(14), borderRadius: rw(2), justifyContent: 'center', alignItems: 'center' },
-    fileInfo: { flex: 1 },
-    fileName: { fontSize: rf(1.5), fontWeight: '600', marginBottom: rh(0.3) },
-    fileType: { fontSize: rf(1.3) },
-    commentBox: {
-        padding: rw(3),
-        borderRadius: rw(2),
-        borderWidth: 1,
-        marginBottom: rh(2),
-    },
+    sectionTitle: { fontSize: rf(1.6), fontWeight: '700', marginBottom: rh(1) },
+    reactionsSection: { padding: rw(3.5), borderRadius: rw(2.5), marginBottom: rh(2) },
+    statsRow: { flexDirection: 'row', justifyContent: 'space-around', alignItems: 'center', paddingTop: rh(1) },
+    statBox: { alignItems: 'center', flex: 1 },
+    statValue: { fontSize: rf(2.2), fontWeight: '700', marginTop: rh(0.5) },
+    statLabel: { fontSize: rf(1.2), marginTop: rh(0.3) },
+    statDivider: { width: 1, height: rh(5), marginHorizontal: rw(2) },
+    infoCard: { padding: rw(3.5), borderRadius: rw(2.5), borderWidth: 1, marginBottom: rh(2) },
+    infoRow: { flexDirection: 'row', alignItems: 'center', paddingVertical: rh(1.2) },
+    infoContent: { marginLeft: rw(2), flex: 1 },
+    infoLabel: { fontSize: rf(1.2), fontWeight: '600', marginBottom: rh(0.2) },
+    infoValue: { fontSize: rf(1.4), fontWeight: '500' },
+    commentBox: { padding: rw(3.5), borderRadius: rw(2.5), borderWidth: 1, marginBottom: rh(2) },
+    commentHeader: { flexDirection: 'row', alignItems: 'center', marginBottom: rh(1) },
+    commentTitle: { fontSize: rf(1.5), fontWeight: '700', marginLeft: rw(2) },
     commentText: { fontSize: rf(1.5), lineHeight: rf(2.2) },
+    inputLabel: { fontSize: rf(1.5), fontWeight: '600', marginBottom: rh(0.8) },
     textArea: { borderWidth: 1, borderRadius: rw(2), padding: rw(3), fontSize: rf(1.5), marginBottom: rh(2), textAlignVertical: 'top' },
     modalFooter: { flexDirection: 'row', gap: rw(3), paddingHorizontal: rw(4), paddingVertical: rh(2), borderTopWidth: 1 },
     modalButton: { flex: 1, flexDirection: 'row', justifyContent: 'center', alignItems: 'center', gap: rw(2), paddingVertical: rh(1.8), borderRadius: rw(3) },

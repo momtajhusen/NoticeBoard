@@ -59,19 +59,29 @@ const StudentHomeScreen = ({ navigation }) => {
         }
     };
 
-    const fetchNotices = async () => {
-        try {
-            const response = await getNotices({ page: 1 });
-            if (response.data.success) {
-                const noticesData = response.data.data.data || response.data.data;
-                setNotices(noticesData);
-                calculateStats(noticesData);
-            }
-        } catch (error) {
-            console.error('Error fetching notices:', error);
+const fetchNotices = async () => {
+    try {
+        const response = await getNotices({ page: 1 });
+        if (response.data.success) {
+            const noticesData = response.data.data.data || response.data.data;
+            
+            // Properly format notices with reaction data
+            const formattedNotices = noticesData.map(notice => ({
+                ...notice,
+                user_has_reacted: notice.user_has_reacted || false,
+                user_reaction_type: notice.user_reaction_type || null,
+                reaction_count: notice.reaction_count || 0,
+                thumbs_up_count: notice.thumbs_up_count || 0,
+                smile_count: notice.smile_count || 0,
+            }));
+            
+            setNotices(formattedNotices);
+            calculateStats(formattedNotices);
         }
-    };
-
+    } catch (error) {
+        console.error('Error fetching notices:', error);
+    }
+};
     const calculateStats = (noticesData) => {
         const active = noticesData.length;
         const reacted = noticesData.filter(n => n.user_has_reacted).length;
@@ -85,38 +95,24 @@ const StudentHomeScreen = ({ navigation }) => {
         setRefreshing(false);
     };
 
-    const handleReaction = async (noticeId, hasReacted) => {
-        try {
-            if (hasReacted) {
-                await removeReaction(noticeId);
-            } else {
-                await reactToNotice(noticeId, 'thumbs_up');
-            }
-            
-            // Update local state
-            setNotices(prevNotices => 
-                prevNotices.map(notice => 
-                    notice.id === noticeId 
-                        ? { 
-                            ...notice, 
-                            user_has_reacted: !hasReacted,
-                            reaction_count: hasReacted ? notice.reaction_count - 1 : notice.reaction_count + 1
-                        }
-                        : notice
-                )
-            );
-            
-            // Recalculate stats
-            const updatedNotices = notices.map(notice => 
-                notice.id === noticeId 
-                    ? { ...notice, user_has_reacted: !hasReacted }
-                    : notice
-            );
-            calculateStats(updatedNotices);
-        } catch (error) {
-            console.error('Error handling reaction:', error);
-        }
-    };
+const handleReaction = (noticeId, updatedData) => {
+    // Update notices state
+    setNotices(prevNotices => 
+        prevNotices.map(notice => 
+            notice.id === noticeId 
+                ? { ...notice, ...updatedData }
+                : notice
+        )
+    );
+    
+    // Recalculate stats
+    const updatedNotices = notices.map(notice => 
+        notice.id === noticeId 
+            ? { ...notice, ...updatedData }
+            : notice
+    );
+    calculateStats(updatedNotices);
+};
 
     const handleNoticePress = async (notice) => {
         try {
@@ -202,13 +198,14 @@ const StudentHomeScreen = ({ navigation }) => {
                     </View>
                 ) : (
                     notices.map((notice) => (
-                        <StudentNoticeCard
-                            key={notice.id}
-                            notice={notice}
-                            onPress={() => handleNoticePress(notice)}
-                            onReaction={handleReaction}
-                            showActions={true}
-                        />
+<StudentNoticeCard
+  key={notice.id}
+  notice={notice}
+  onPress={() => handleNoticePress(notice)}
+  onReactionUpdate={handleReaction}  // ✅ correct prop name
+  showActions={true}
+/>
+
                     ))
                 )}
             </ScrollView>

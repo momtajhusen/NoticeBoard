@@ -36,34 +36,40 @@ const StudentNoticesScreen = () => {
         fetchNotices();
     }, []);
 
-    const fetchNotices = async () => {
-        try {
-            setLoading(true);
-            console.log('Fetching student notices...');
+const fetchNotices = async () => {
+    try {
+        setLoading(true);
+        console.log('Fetching student notices...');
+        
+        const response = await getNotices({ page: 1 });
+        console.log('Notices Response:', response.data);
+        
+        if (response.data.success) {
+            const noticesData = response.data.data.data || response.data.data;
             
-            const response = await getNotices({ page: 1 });
-            console.log('Notices Response:', response.data);
+            const formattedNotices = noticesData.map(notice => ({
+                ...notice,
+                user_has_reacted: notice.user_has_reacted || false,
+                user_reaction_type: notice.user_reaction_type || null,
+                reaction_count: notice.reaction_count || 0,
+            }));
             
-            if (response.data.success) {
-                const noticesData = response.data.data.data || response.data.data;
-                
-                const formattedNotices = noticesData.map(notice => ({
-                    ...notice,
-                    user_has_reacted: notice.user_has_reacted || false,
-                    user_reaction_type: notice.user_reaction_type || null,
-                    reaction_count: notice.reaction_count || 0,
-                }));
-                
-                setNotices(formattedNotices);
-                console.log('Notices loaded:', formattedNotices.length);
-            }
-        } catch (error) {
-            console.error('Error fetching notices:', error);
-            Alert.alert('Error', 'Failed to fetch notices');
-        } finally {
-            setLoading(false);
+            console.log('✅ Sample notice reaction state:', {
+                id: formattedNotices[0]?.id,
+                user_has_reacted: formattedNotices[0]?.user_has_reacted,
+                reaction_count: formattedNotices[0]?.reaction_count
+            });
+            
+            setNotices(formattedNotices);
+            console.log('Notices loaded:', formattedNotices.length);
         }
-    };
+    } catch (error) {
+        console.error('Error fetching notices:', error);
+        Alert.alert('Error', 'Failed to fetch notices');
+    } finally {
+        setLoading(false);
+    }
+};
 
     const onRefresh = async () => {
         setRefreshing(true);
@@ -71,31 +77,15 @@ const StudentNoticesScreen = () => {
         setRefreshing(false);
     };
 
-const handleReactionUpdate = async (noticeId, updatedData) => {
-    console.log("💬 Reaction update triggered:", { noticeId, updatedData });
+const handleReactionUpdate = (noticeId, updatedData) => {
+    console.log("💬 Reaction update received:", { noticeId, updatedData });
 
-    try {
-        // Optimistically update UI
-        setNotices(prevNotices =>
-            prevNotices.map(n =>
-                n.id === noticeId ? { ...n, ...updatedData } : n
-            )
-        );
-
-        // Make API call
-        if (updatedData.user_has_reacted) {
-            console.log("📤 Sending reactToNotice API:", noticeId, updatedData.user_reaction_type);
-            await reactToNotice(noticeId, updatedData.user_reaction_type || 'thumbs_up');
-            console.log("✅ Reaction sent successfully");
-        } else {
-            console.log("📤 Sending removeReaction API:", noticeId);
-            await removeReaction(noticeId);
-            console.log("✅ Reaction removed successfully");
-        }
-    } catch (error) {
-        console.error("🚨 Error updating reaction:", error);
-        await fetchNotices(); // rollback
-    }
+    // Update notices state
+    setNotices(prevNotices =>
+        prevNotices.map(n =>
+            n.id === noticeId ? { ...n, ...updatedData } : n
+        )
+    );
 };
 
 
