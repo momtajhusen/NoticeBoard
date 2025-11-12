@@ -8,7 +8,7 @@ import {
   getPendingNotices, 
   approveNotice, 
   rejectNotice, 
-  getHodStats 
+  getHodStats
 } from '../../services';
 import { useFocusEffect } from '@react-navigation/native';
 import usePushNotifications from '../../components/usePushNotifications';

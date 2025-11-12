@@ -1,5 +1,0 @@
-New Update ✅
-- Reaction view added for all users.
-- Attachments can be viewed & downloaded.
-- Profile photo update enabled.
-- Forgot password via email OTP added.

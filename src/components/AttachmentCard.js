@@ -1,11 +1,20 @@
 import React, { useState } from 'react';
-import { View, Text, StyleSheet, TouchableOpacity, ActivityIndicator, Alert, Image, ScrollView, Platform, Modal } from 'react-native';
+import { View, Text, StyleSheet, TouchableOpacity, ActivityIndicator, Alert, Image, ScrollView, Platform, Modal, PermissionsAndroid, Linking } from 'react-native';
 import { rw, rh, rf } from '../constants/responsive';
 import { Ionicons } from '@expo/vector-icons';
 import { Video } from 'expo-av';
 import { WebView } from 'react-native-webview';
 import * as FileSystem from 'expo-file-system';
 import * as MediaLibrary from 'expo-media-library';
+import * as Sharing from 'expo-sharing';
+
+// Conditionally import RNFS - only available in dev/preview builds, not Expo Go
+let RNFS = null;
+try {
+    RNFS = require('react-native-fs');
+} catch (e) {
+    console.log('RNFS not available - running in Expo Go');
+}
 
 const AttachmentCard = ({ 
     attachment, 
@@ -68,8 +77,7 @@ const AttachmentCard = ({
         setShowPreview(true);
         setPreviewLoading(true);
 
-        // For text and CSV files, fetch content
-        if (fileType === 'text' || fileType === 'csv') {
+        if (fileType === 'text') {
             try {
                 const response = await fetch(attachment);
                 const text = await response.text();
@@ -87,47 +95,156 @@ const AttachmentCard = ({
 
     const handleDownloadAttachment = async (url, name = "attachment") => {
         try {
-            const { status } = await MediaLibrary.requestPermissionsAsync(false);
-            
-            if (status !== 'granted') {
-                Alert.alert(
-                    'Permission Required',
-                    'Please allow storage access to download files.'
-                );
-                return;
-            }
-
             setDownloading(true);
 
-            let fileExt = 'file';
+            // Extension nikalo
+            let fileExt = 'jpg';
+            
             if (name && name.includes('.')) {
-                fileExt = name.split('.').pop();
-            } else {
+                fileExt = name.split('.').pop().toLowerCase();
+            } else if (url.includes('.')) {
                 const match = url.match(/\.([a-zA-Z0-9]+)(\?|$)/);
-                if (match) fileExt = match[1];
+                if (match) fileExt = match[1].toLowerCase();
+            } else if (fileMimeType) {
+                const mimeMap = {
+                    'image/jpeg': 'jpg',
+                    'image/jpg': 'jpg', 
+                    'image/png': 'png',
+                    'image/gif': 'gif',
+                    'image/webp': 'webp',
+                    'video/mp4': 'mp4',
+                    'video/quicktime': 'mov',
+                    'audio/mpeg': 'mp3',
+                    'audio/mp4': 'm4a',
+                    'application/pdf': 'pdf',
+                    'text/csv': 'csv',
+                    'text/plain': 'txt',
+                };
+                fileExt = mimeMap[fileMimeType?.toLowerCase()] || 'file';
             }
 
             const timestamp = Date.now();
             const finalFileName = `notice_${timestamp}.${fileExt}`;
-            const fileUri = FileSystem.documentDirectory + finalFileName;
 
-            const downloadResult = await FileSystem.downloadAsync(url, fileUri);
-            const asset = await MediaLibrary.createAssetAsync(downloadResult.uri);
-            
-            const albumName = 'NoticeBoard';
-            let album = await MediaLibrary.getAlbumAsync(albumName);
-            
-            if (!album) {
-                await MediaLibrary.createAlbumAsync(albumName, asset, false);
+            // Check if media file
+            const isMediaFile = /\.(jpg|jpeg|png|gif|webp|mp4|mov|avi|mp3|m4a|wav)$/i.test(finalFileName);
+
+            if (Platform.OS === 'android') {
+                const androidVersion = Platform.Version;
+                
+                if (isMediaFile) {
+                    // Media files ke liye MediaLibrary
+                    const { status } = await MediaLibrary.requestPermissionsAsync();
+                    
+                    if (status !== 'granted') {
+                        Alert.alert('Permission Required', 'Please allow storage access.');
+                        setDownloading(false);
+                        return;
+                    }
+
+                    const tempUri = FileSystem.documentDirectory + finalFileName;
+                    await FileSystem.downloadAsync(url, tempUri);
+                    
+                    const asset = await MediaLibrary.createAssetAsync(tempUri);
+                    
+                    Alert.alert('✅ Success', `File saved to Gallery!\n\n${finalFileName}`);
+                } else {
+                    // Non-media files ke liye
+                    
+                    // Check if RNFS is available
+                    if (!RNFS) {
+                        // Fallback for Expo Go - download and share
+                        const tempUri = FileSystem.documentDirectory + finalFileName;
+                        await FileSystem.downloadAsync(url, tempUri);
+                        
+                        // Check if sharing is available
+                        const isAvailable = await Sharing.isAvailableAsync();
+                        if (isAvailable) {
+                            await Sharing.shareAsync(tempUri, {
+                                UTI: fileMimeType || 'public.item',
+                                mimeType: fileMimeType,
+                            });
+                            Alert.alert('✅ Downloaded', `File ready to save!\n\n${finalFileName}`);
+                        } else {
+                            Alert.alert('✅ Downloaded', `File saved to app folder:\n\n${finalFileName}\n\nNote: For direct Downloads folder access, use a development build.`);
+                        }
+                        setDownloading(false);
+                        return;
+                    }
+
+                    // Android 10+ (API 29+) me WRITE_EXTERNAL_STORAGE ki zarurat nahi
+                    if (androidVersion < 29) {
+                        const granted = await PermissionsAndroid.request(
+                            PermissionsAndroid.PERMISSIONS.WRITE_EXTERNAL_STORAGE,
+                            {
+                                title: 'Storage Permission',
+                                message: 'App needs access to save files',
+                                buttonPositive: 'OK',
+                            }
+                        );
+
+                        if (granted !== PermissionsAndroid.RESULTS.GRANTED) {
+                            Alert.alert('Permission Denied', 'Storage permission is required.');
+                            setDownloading(false);
+                            return;
+                        }
+                    }
+
+                    // Download directly to Downloads folder using RNFS
+                    const downloadPath = `${RNFS.DownloadDirectoryPath}/${finalFileName}`;
+                    
+                    const downloadResult = await RNFS.downloadFile({
+                        fromUrl: url,
+                        toFile: downloadPath,
+                    }).promise;
+
+                    if (downloadResult.statusCode === 200) {
+                        Alert.alert(
+                            '✅ Success', 
+                            `File downloaded to Downloads folder!\n\n${finalFileName}`
+                        );
+                    } else {
+                        throw new Error('Download failed');
+                    }
+                }
             } else {
-                await MediaLibrary.addAssetsToAlbumAsync([asset], album, false);
-            }
+                // iOS
+                const { status } = await MediaLibrary.requestPermissionsAsync();
+                
+                if (status !== 'granted') {
+                    Alert.alert('Permission Required', 'Please allow storage access.');
+                    setDownloading(false);
+                    return;
+                }
 
-            Alert.alert('✅ Success', 'File downloaded and saved to gallery!');
+                const tempUri = FileSystem.documentDirectory + finalFileName;
+                await FileSystem.downloadAsync(url, tempUri);
+
+                if (isMediaFile) {
+                    const asset = await MediaLibrary.createAssetAsync(tempUri);
+                    Alert.alert('✅ Success', `File saved to Photos!\n\n${finalFileName}`);
+                } else {
+                    if (!RNFS) {
+                        // Expo Go fallback for iOS - share the file
+                        const isAvailable = await Sharing.isAvailableAsync();
+                        if (isAvailable) {
+                            await Sharing.shareAsync(tempUri, {
+                                UTI: fileMimeType || 'public.item',
+                                mimeType: fileMimeType,
+                            });
+                            Alert.alert('✅ Downloaded', `File ready to save!\n\n${finalFileName}`);
+                        } else {
+                            Alert.alert('✅ Downloaded', `File saved to app folder:\n${finalFileName}\n\nNote: For full download functionality, use a development build.`);
+                        }
+                    } else {
+                        Alert.alert('✅ Downloaded', `File saved:\n${finalFileName}`);
+                    }
+                }
+            }
 
         } catch (err) {
             console.error('Download error:', err);
-            Alert.alert('❌ Failed', err.message || 'Download failed. Please try again.');
+            Alert.alert('❌ Download Failed', err.message || 'Please try again.');
         } finally {
             setDownloading(false);
         }
@@ -206,7 +323,6 @@ const AttachmentCard = ({
                 );
 
             case 'text':
-            case 'csv':
                 return (
                     <View style={styles.textPreviewWrapper}>
                         <ScrollView 
@@ -218,6 +334,21 @@ const AttachmentCard = ({
                                 {fileContent || 'Loading content...'}
                             </Text>
                         </ScrollView>
+                    </View>
+                );
+
+            case 'csv':
+                return (
+                    <View style={styles.unsupportedContainer}>
+                        <Ionicons name="document-outline" size={rf(8)} color="#fff" />
+                        <Text style={styles.unsupportedText}>CSV Preview Not Available</Text>
+                        <Text style={styles.unsupportedSubText}>Please download the file to view</Text>
+                        <TouchableOpacity
+                            style={styles.downloadButton}
+                            onPress={() => handleDownloadAttachment(attachment, fileName)}
+                        >
+                            <Text style={styles.downloadButtonText}>Download File</Text>
+                        </TouchableOpacity>
                     </View>
                 );
 
@@ -238,6 +369,7 @@ const AttachmentCard = ({
     };
 
     const fileType = getFileType();
+    const canPreview = fileType !== 'csv' && fileType !== 'unknown';
 
     if (!attachment) return null;
 
@@ -267,13 +399,15 @@ const AttachmentCard = ({
                         </View>
                     </View>
                     <View style={styles.attachmentActions}>
-                        <TouchableOpacity
-                            style={[styles.attachmentActionButton, { backgroundColor: theme.accent }]}
-                            onPress={handleViewFile}
-                            disabled={downloading}
-                        >
-                            <Ionicons name="eye" size={rf(1.5)} color="#fff" />
-                        </TouchableOpacity>
+                        {canPreview && (
+                            <TouchableOpacity
+                                style={[styles.attachmentActionButton, { backgroundColor: theme.accent }]}
+                                onPress={handleViewFile}
+                                disabled={downloading}
+                            >
+                                <Ionicons name="eye" size={rf(1.5)} color="#fff" />
+                            </TouchableOpacity>
+                        )}
 
                         <TouchableOpacity
                             style={[styles.attachmentActionButton, { backgroundColor: theme.accent }]}
@@ -290,7 +424,6 @@ const AttachmentCard = ({
                 </View>
             </View>
 
-            {/* File Preview Modal */}
             <Modal
                 visible={showPreview}
                 transparent
@@ -341,7 +474,6 @@ const AttachmentCard = ({
 };
 
 const styles = StyleSheet.create({
-    // Attachment Section
     attachmentsSection: { 
         marginBottom: rh(2.5),
     },
@@ -395,7 +527,6 @@ const styles = StyleSheet.create({
         justifyContent: 'center',
         alignItems: 'center',
     },
-    // Preview Modal Styles
     previewOverlay: {
         flex: 1,
         backgroundColor: 'rgba(0,0,0,0.95)',
@@ -506,6 +637,11 @@ const styles = StyleSheet.create({
         fontSize: rf(1.8),
         fontWeight: '600',
         marginTop: rh(2),
+        marginBottom: rh(1),
+    },
+    unsupportedSubText: {
+        color: 'rgba(255,255,255,0.7)',
+        fontSize: rf(1.4),
         marginBottom: rh(3),
     },
     downloadButton: {
@@ -521,4 +657,4 @@ const styles = StyleSheet.create({
     },
 });
 
-export default AttachmentCard
+export default AttachmentCard;

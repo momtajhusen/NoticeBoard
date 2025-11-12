@@ -1,0 +1,32 @@
+{
+	"folders": [
+		{
+			"name": "NoticeBoard",
+			"path": "../.."
+		},
+		{
+			"name": "notice-board-system",
+			"path": "../../../notice-board-system"
+		},
+		{
+			"name": "MastantIndia",
+			"path": "../../../../MastantIndia"
+		},
+		{
+			"name": "MastantIndiaAdmin",
+			"path": "../../../../MastantIndiaAdmin"
+		},
+		{
+			"path": "../../../../Desktop/Company Work/Projects/MyStore"
+		},
+		{
+			"path": "../../../../Desktop/Company Work/codersalpha-management"
+		},
+		{
+			"path": "../../../../Desktop/Company Work/codersalpha-management-api"
+		},
+		{
+			"path": "../../../../Desktop/Company Work/codersalpha-management-system"
+		}
+	]
+}

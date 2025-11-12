@@ -12,7 +12,8 @@
       "resizeMode": "contain",
       "backgroundColor": "#000000"
     },
-        "plugins": [
+    "plugins": [
+      "expo-web-browser",
       [
         "expo-media-library",
         {
@@ -20,14 +21,24 @@
           "savePhotosPermission": "Allow $(PRODUCT_NAME) to save photos.",
           "isAccessMediaLocationEnabled": true
         }
+      ],
+      [
+        "expo-file-system",
+        {
+          "androidPermissions": [
+            "READ_EXTERNAL_STORAGE",
+            "WRITE_EXTERNAL_STORAGE"
+          ]
+        }
       ]
     ],
     "ios": {
       "supportsTablet": true,
       "bundleIdentifier": "com.mumtaz666raza.noticeboard",
-        "infoPlist": {
-          "NSPhotoLibraryUsageDescription": "Allow MeroMoney to save notices to your photo gallery."
-        }
+      "infoPlist": {
+        "NSPhotoLibraryUsageDescription": "Allow NotiFy to save notices to your photo gallery.",
+        "NSPhotoLibraryAddUsageDescription": "Allow NotiFy to save files to your photo library."
+      }
     },
     "android": {
       "adaptiveIcon": {
@@ -37,7 +48,36 @@
       "edgeToEdgeEnabled": true,
       "package": "com.mumtaz666raza.noticeboard",
       "googleServicesFile": "./google-services.json",
-      "permissions": ["READ_EXTERNAL_STORAGE", "WRITE_EXTERNAL_STORAGE"]
+      "permissions": [
+        "READ_EXTERNAL_STORAGE",
+        "WRITE_EXTERNAL_STORAGE",
+        "READ_MEDIA_IMAGES",
+        "READ_MEDIA_VIDEO",
+        "READ_MEDIA_AUDIO",
+        "ACCESS_MEDIA_LOCATION",
+        "android.permission.READ_EXTERNAL_STORAGE",
+        "android.permission.WRITE_EXTERNAL_STORAGE",
+        "android.permission.READ_MEDIA_VISUAL_USER_SELECTED",
+        "android.permission.ACCESS_MEDIA_LOCATION",
+        "android.permission.READ_MEDIA_IMAGES",
+        "android.permission.READ_MEDIA_VIDEO",
+        "android.permission.READ_MEDIA_AUDIO",
+        "android.permission.INTERNET",
+        "READ_EXTERNAL_STORAGE",
+        "WRITE_EXTERNAL_STORAGE",
+        "READ_MEDIA_IMAGES",
+        "READ_MEDIA_VIDEO",
+        "READ_MEDIA_AUDIO",
+        "ACCESS_MEDIA_LOCATION",
+        "android.permission.READ_EXTERNAL_STORAGE",
+        "android.permission.WRITE_EXTERNAL_STORAGE",
+        "android.permission.READ_MEDIA_VISUAL_USER_SELECTED",
+        "android.permission.ACCESS_MEDIA_LOCATION",
+        "android.permission.READ_MEDIA_IMAGES",
+        "android.permission.READ_MEDIA_VIDEO",
+        "android.permission.READ_MEDIA_AUDIO",
+        "android.permission.INTERNET"
+      ]
     },
     "web": {
       "favicon": "./assets/png_log.png"
@@ -45,14 +85,14 @@
     "runtimeVersion": {
       "policy": "appVersion"
     },
-    "plugins": [
-      "expo-web-browser"
-    ],
     "extra": {
       "eas": {
         "projectId": "8c302c12-9db5-4156-be3f-9e39c20a0886"
       }
     },
-    "owner": "technicalmaithili"
+    "owner": "technicalmaithili",
+    "updates": {
+      "url": "https://u.expo.dev/8c302c12-9db5-4156-be3f-9e39c20a0886"
+    }
   }
 }
